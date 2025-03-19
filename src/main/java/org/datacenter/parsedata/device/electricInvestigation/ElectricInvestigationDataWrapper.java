@@ -1,0 +1,43 @@
+package org.datacenter.parsedata.device.electricInvestigation;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import lombok.extern.slf4j.Slf4j;
+import java.time.LocalDateTime;
+
+@Slf4j
+public class ElectricInvestigationDataWrapper {
+    private static final ObjectMapper objectMapper = new ObjectMapper();
+
+    public static ObjectNode wrapUavData(JsonNode data) {
+        try {
+            ObjectNode root = objectMapper.createObjectNode();
+            root.put("type", "ELECTRIC_UAV");  // 添加类型标识
+            root.put("deviceId", data.path("id").asText());
+            root.put("timestamp", LocalDateTime.now().toString());
+            
+            // 基本信息
+            root.put("name", data.path("name").asText());
+            root.put("lat", data.path("lat").asText());
+            root.put("lng", data.path("lng").asText());
+            root.put("altitude", data.path("altitude").asDouble());
+            root.put("speed", data.path("speed").asText());
+            root.put("azimuth", data.path("azimuth").asDouble());
+            root.put("distance", data.path("distance").asDouble());
+            root.put("pitchAngle", data.path("pitchAngle").asDouble());
+            root.put("threadLevel", data.path("threadLevel").asText());
+            root.put("color", data.path("color").asText());
+            
+            // 轨迹信息
+            if (data.has("path")) {
+                root.set("path", data.get("path"));
+            }
+
+            return root;
+        } catch (Exception e) {
+            log.error("Error wrapping UAV data: {}", e.getMessage(), e);
+            return null;
+        }
+    }
+}

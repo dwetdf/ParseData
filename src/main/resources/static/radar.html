@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>雷达设备控制</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background-color: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+
+        .controls {
+            margin-bottom: 20px;
+            padding: 15px;
+            background-color: #f8f9fa;
+            border-radius: 6px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        select {
+            padding: 8px 12px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 14px;
+            min-width: 200px;
+        }
+
+        button {
+            padding: 8px 16px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: 500;
+            transition: all 0.3s ease;
+            background-color: #007bff;
+            color: white;
+        }
+
+        button:disabled {
+            background-color: #6c757d;
+            cursor: not-allowed;
+            opacity: 0.7;
+        }
+
+        button:not(:disabled):hover {
+            opacity: 0.9;
+        }
+
+        .title {
+            font-size: 24px;
+            color: #333;
+            margin-bottom: 20px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid #eee;
+        }
+
+        .control-group {
+            margin: 10px 0;
+            padding: 15px;
+            background-color: #f8f9fa;
+            border-radius: 6px;
+        }
+
+        .control-group h3 {
+            margin-top: 0;
+            color: #495057;
+        }
+
+        input[type="number"] {
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            margin-right: 10px;
+        }
+
+        .status {
+            margin-top: 20px;
+            padding: 10px;
+            border-radius: 4px;
+            background-color: #e9ecef;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1 class="title">雷达设备控制面板</h1>
+        
+        <div class="control-group">
+            <h3>设备选择</h3>
+            <select id="deviceSelect">
+                <option value="">请选择设备</option>
+            </select>
+        </div>
+
+        <div class="control-group">
+            <h3>基本控制</h3>
+            <button id="standbyBtn">设置待机模式</button>
+        </div>
+
+        <div class="control-group">
+            <h3>搜索模式设置</h3>
+            <div>
+                <input type="number" id="radarCount" placeholder="雷达数量(1-4)" min="1" max="4" value="1">
+                <div id="radarConfigs"></div>
+                <button id="searchBtn">设置搜索模式</button>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <h3>跟踪模式控制</h3>
+            <div>
+                <input type="number" id="radarId" placeholder="雷达ID">
+                <input type="number" id="targetId" placeholder="目标ID">
+                <input type="number" id="distance" placeholder="距离" step="0.1">
+                <input type="number" id="azimuth" placeholder="方位角" step="0.1">
+                <input type="number" id="pitch" placeholder="俯仰角" step="0.1">
+                <input type="number" id="height" placeholder="高度" step="0.1">
+                <input type="number" id="velocity" placeholder="速度" step="0.1">
+                <button id="enterTrackBtn">进入跟踪模式</button>
+                <button id="exitTrackBtn">退出跟踪模式</button>
+            </div>
+        </div>
+
+        <div class="status" id="statusDisplay">
+            状态: 未连接
+        </div>
+    </div>
+
+    <script>
+        const deviceSelect = document.getElementById('deviceSelect');
+        const statusDisplay = document.getElementById('statusDisplay');
+
+        // 获取设备列表
+        fetch('/api/v1/radar/devices')
+            .then(response => response.json())
+            .then(devices => {
+                devices.forEach(device => {
+                    const option = document.createElement('option');
+                    option.value = device.deviceId;
+                    option.text = device.deviceName;
+                    deviceSelect.appendChild(option);
+                });
+            })
+            .catch(error => {
+                console.error('获取设备列表失败:', error);
+                updateStatus('获取设备列表失败: ' + error.message, true);
+            });
+
+        // 待机模式
+        document.getElementById('standbyBtn').onclick = () => {
+            const deviceId = deviceSelect.value;
+            if (!deviceId) {
+                alert('请选择设备');
+                return;
+            }
+
+            fetch(`/api/v1/radar/${deviceId}/standby`, {
+                method: 'POST'
+            })
+            .then(response => response.json())
+            .then(data => {
+                statusDisplay.textContent = `状态: ${data.message || '设置待机模式成功'}`;
+            })
+            .catch(error => {
+                console.error('设置待机模式失败:', error);
+                statusDisplay.textContent = '状态: 设置待机模式失败';
+            });
+        };
+
+        // 动态生成雷达配置输入框
+        document.getElementById('radarCount').onchange = function() {
+            const count = this.value;
+            const container = document.getElementById('radarConfigs');
+            container.innerHTML = '';
+            
+            for (let i = 0; i < count; i++) {
+                container.innerHTML += `
+                    <div class="radar-config">
+                        <h4>雷达 ${i+1}</h4>
+                        <input type="number" class="radarId" placeholder="雷达ID">
+                        <input type="number" class="frequency" placeholder="频点(0-20)">
+                        <input type="number" class="control" placeholder="波控(0-3)">
+                        <input type="number" class="longitude" placeholder="经度" step="0.000001">
+                        <input type="number" class="latitude" placeholder="纬度" step="0.000001">
+                        <input type="number" class="altitude" placeholder="高度" step="0.000001">
+                        <select class="mode">
+                            <option value="0">对空模式</option>
+                            <option value="17">对地模式</option>
+                        </select>
+                    </div>
+                `;
+            }
+        };
+
+        // 更新搜索模式请求
+        document.getElementById('searchBtn').onclick = () => {
+            const deviceId = deviceSelect.value;
+            if (!deviceId) {
+                alert('请选择设备');
+                return;
+            }
+
+            const radarCount = document.getElementById('radarCount').value;
+            const configs = document.getElementsByClassName('radar-config');
+            const params = {
+                radarCount: radarCount,
+                radarIds: [],
+                frequencies: [],
+                controls: [],
+                longitudes: [],
+                latitudes: [],
+                altitudes: [],
+                modes: []
+            };
+
+            Array.from(configs).forEach(config => {
+                params.radarIds.push(config.querySelector('.radarId').value);
+                params.frequencies.push(config.querySelector('.frequency').value);
+                params.controls.push(config.querySelector('.control').value);
+                params.longitudes.push(config.querySelector('.longitude').value);
+                params.latitudes.push(config.querySelector('.latitude').value);
+                params.altitudes.push(config.querySelector('.altitude').value);
+                params.modes.push(config.querySelector('.mode').value);
+            });
+
+            fetch(`/api/v1/radar/${deviceId}/search?${new URLSearchParams(params)}`, {
+                method: 'POST'
+            })
+            .then(response => response.json())
+            .then(data => {
+                statusDisplay.textContent = `状态: ${data.message || '设置搜索模式成功'}`;
+            })
+            .catch(error => {
+                console.error('设置搜索模式失败:', error);
+                statusDisplay.textContent = '状态: 设置搜索模式失败';
+            });
+        };
+
+        // 更新跟踪模式请求
+        document.getElementById('enterTrackBtn').onclick = () => {
+            const deviceId = deviceSelect.value;
+            if (!deviceId) {
+                alert('请选择设备');
+                return;
+            }
+
+            const params = new URLSearchParams({
+                radarId: document.getElementById('radarId').value,
+                targetId: document.getElementById('targetId').value,
+                distance: document.getElementById('distance').value,
+                azimuth: document.getElementById('azimuth').value,
+                pitch: document.getElementById('pitch').value,
+                height: document.getElementById('height').value,
+                velocity: document.getElementById('velocity').value
+            });
+
+            fetch(`/api/v1/radar/${deviceId}/track/enter?${params}`, {
+                method: 'POST'
+            })
+            .then(response => response.json())
+            .then(data => {
+                statusDisplay.textContent = `状态: ${data.message || '进入跟踪模式成功'}`;
+            })
+            .catch(error => {
+                console.error('进入跟踪模式失败:', error);
+                statusDisplay.textContent = '状态: 进入跟踪模式失败';
+            });
+        };
+
+        // 退出跟踪模式
+        document.getElementById('exitTrackBtn').onclick = () => {
+            const deviceId = deviceSelect.value;
+            if (!deviceId) {
+                alert('请选择设备');
+                return;
+            }
+
+            const params = new URLSearchParams({
+                radarId: document.getElementById('radarId').value,
+                targetId: document.getElementById('targetId').value
+            });
+
+            fetch(`/api/v1/radar/${deviceId}/track/exit?${params}`, {
+                method: 'POST'
+            })
+            .then(response => response.json())
+            .then(data => {
+                statusDisplay.textContent = `状态: ${data.message || '退出跟踪模式成功'}`;
+            })
+            .catch(error => {
+                console.error('退出跟踪模式失败:', error);
+                statusDisplay.textContent = '状态: 退出跟踪模式失败';
+            });
+        };
+    </script>
+</body>
+</html>

@@ -1,0 +1,25 @@
+---
+device:
+  devices:
+  - deviceId: "jjjj"
+    deviceName: "gggg"
+    deviceType: "PHOTOELECTRIC"
+    ipAddress: "127.0.0.1"
+    port: 9003
+    protocolType: "RTSP"
+    mainStreamUrl: null
+    visibleLightUrl: "rtsp://admin:123456@192.168.1.123/stream0"
+    username: null
+    password: null
+    apiBaseUrl: null
+  - deviceId: "Rader003"
+    deviceName: "Rader Station 3"
+    deviceType: "RADAR"
+    ipAddress: "127.0.0.1"
+    port: 9006
+    protocolType: "Protocol1"
+    mainStreamUrl: null
+    visibleLightUrl: null
+    username: null
+    password: null
+    apiBaseUrl: null

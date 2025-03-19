@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>摄像头视频流</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background-color: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+
+        .controls {
+            margin-bottom: 20px;
+            padding: 15px;
+            background-color: #f8f9fa;
+            border-radius: 6px;
+        }
+
+        select {
+            padding: 8px 12px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 14px;
+            min-width: 200px;
+        }
+
+        button {
+            padding: 8px 16px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: 500;
+            transition: all 0.3s ease;
+            margin: 0 5px;
+        }
+
+        #connectBtn {
+            background-color: #28a745;
+            color: white;
+        }
+
+        #disconnectBtn {
+            background-color: #dc3545;
+            color: white;
+        }
+
+        button:disabled {
+            background-color: #6c757d;
+            cursor: not-allowed;
+            opacity: 0.7;
+        }
+
+        button:not(:disabled):hover {
+            opacity: 0.9;
+        }
+
+        #videoCanvas {
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            width: 100%;
+            max-width: 1160px;
+            margin: 0 auto;
+            display: block;
+            background-color: #000;
+        }
+
+        .title {
+            font-size: 24px;
+            color: #333;
+            margin-bottom: 20px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid #eee;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1 class="title">摄像头视频监控</h1>
+        <div class="controls">
+            <div class="device-select">
+                <label for="deviceSelect">选择设备：</label>
+                <select id="deviceSelect">
+                    <option value="">请选择设备</option>
+                </select>
+                <button id="connectBtn">连接</button>
+                <button id="disconnectBtn" disabled>断开</button>
+            </div>
+        </div>
+        <canvas id="videoCanvas"></canvas>
+    </div>
+    
+    <script>
+        let ws = null;
+        const canvas = document.getElementById('videoCanvas');
+        const ctx = canvas.getContext('2d');
+        const deviceSelect = document.getElementById('deviceSelect');
+        const connectBtn = document.getElementById('connectBtn');
+        const disconnectBtn = document.getElementById('disconnectBtn');
+
+        function clearCanvas() {
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
+
+        function connectWebSocket(deviceId) {
+            if (ws) {
+                ws.close();
+            }
+
+            ws = new WebSocket(`ws://${window.location.host}/ws/camera/${deviceId}`);
+            
+            ws.onopen = function() {
+                console.log('WebSocket连接已建立');
+                connectBtn.disabled = true;
+                disconnectBtn.disabled = false;
+            };
+
+            ws.onmessage = function(event) {
+                const data = JSON.parse(event.data);
+                if (data.image) {
+                    console.log("Received image data length:", data.image.length);
+                    const img = new Image();
+                    img.onload = function() {
+                        console.log("Image loaded:", img.width, "x", img.height);
+                        if (data.width && data.height) {
+                            canvas.width = data.width;
+                            canvas.height = data.height;
+                        } else if (canvas.width !== img.width || canvas.height !== img.height) {
+                            canvas.width = img.width;
+                            canvas.height = img.height;
+                        }
+                        
+                        ctx.clearRect(0, 0, canvas.width, canvas.height);
+                        ctx.drawImage(img, 0, 0);
+                    };
+                    img.onerror = function(err) {
+                        console.error("Image load error:", err);
+                    };
+                    img.src = 'data:image/jpeg;base64,' + data.image;
+                }
+            };
+            
+            ws.onclose = function() {
+                console.log('WebSocket连接已关闭');
+                connectBtn.disabled = false;
+                disconnectBtn.disabled = true;
+            };
+            
+            ws.onerror = function(error) {
+                console.error('WebSocket错误:', error);
+                connectBtn.disabled = false;
+                disconnectBtn.disabled = true;
+            };
+        }
+
+        clearCanvas();
+
+        // 获取设备列表
+        fetch('/api/cameras')
+            .then(response => response.json())
+            .then(devices => {
+                devices.forEach(device => {
+                    const option = document.createElement('option');
+                    option.value = device.deviceId;
+                    option.text = device.deviceName;
+                    deviceSelect.appendChild(option);
+                });
+            });
+
+        connectBtn.onclick = function() {
+            const deviceId = deviceSelect.value;
+            if (deviceId) {
+                connectWebSocket(deviceId);
+            } else {
+                alert('请选择设备');
+            }
+        };
+
+        disconnectBtn.onclick = function() {
+            if (ws) {
+                ws.close();
+            }
+        };
+    </script>
+</body>
+</html> 

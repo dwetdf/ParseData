@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>光电设备视频流</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background-color: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+
+        .controls {
+            margin-bottom: 20px;
+            padding: 15px;
+            background-color: #f8f9fa;
+            border-radius: 6px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        select {
+            padding: 8px 12px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 14px;
+            min-width: 200px;
+        }
+
+        button {
+            padding: 8px 16px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: 500;
+            transition: all 0.3s ease;
+        }
+
+        #connectBtn {
+            background-color: #28a745;
+            color: white;
+        }
+
+        #disconnectBtn {
+            background-color: #dc3545;
+            color: white;
+        }
+
+        button:disabled {
+            background-color: #6c757d;
+            cursor: not-allowed;
+            opacity: 0.7;
+        }
+
+        button:not(:disabled):hover {
+            opacity: 0.9;
+        }
+
+        #videoCanvas {
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            width: 100%;
+            max-width: 1160px;
+            margin: 0 auto;
+            display: block;
+            background-color: #000;
+        }
+
+        .title {
+            font-size: 24px;
+            color: #333;
+            margin-bottom: 20px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid #eee;
+        }
+
+        .control-group {
+            margin: 10px 0;
+            display: flex;
+            gap: 10px;
+        }
+        
+        .control-panel button {
+            padding: 8px 16px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            background-color: #007bff;
+            color: white;
+        }
+        
+        .control-panel button:disabled {
+            background-color: #6c757d;
+            cursor: not-allowed;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1 class="title">光电设备视频监控</h1>
+        <div class="controls">
+            <label for="deviceSelect">选择设备：</label>
+            <select id="deviceSelect">
+                <option value="">请选择设备</option>
+            </select>
+            <button id="connectBtn">连接</button>
+            <button id="disconnectBtn" disabled>断开</button>
+        </div>
+
+        <!-- 添加控制面板 -->
+        <div class="control-panel" style="margin: 20px 0; padding: 15px; background: #f8f9fa; border-radius: 6px;">
+            <div class="control-group">
+                <button id="servoOnBtn" disabled>伺服开启</button>
+                <button id="servoOffBtn" disabled>伺服关闭</button>
+            </div>
+            <div class="control-group">
+                <button id="irTrackBtn" disabled>红外跟踪</button>
+                <button id="tvTrackBtn" disabled>电视跟踪</button>
+            </div>
+            <div class="control-group">
+                <button id="returnBtn" disabled>归零</button>
+                <button id="trackBtn" disabled>跟踪</button>
+            </div>
+            <div class="control-group">
+                <button id="autoModeBtn" disabled>自动模式</button>
+                <button id="manualModeBtn" disabled>手动模式</button>
+            </div>
+            
+            <!-- 目标参数设置 -->
+            <div class="control-group">
+                <input type="number" id="distance" placeholder="目标距离">
+                <input type="number" id="azimuth" placeholder="方位角">
+                <input type="number" id="pitch" placeholder="俯仰角">
+                <button id="setTargetBtn" disabled>设置目标参数</button>
+            </div>
+
+            <!-- 修正量设置 -->
+            <div class="control-group">
+                <input type="number" id="azimuthCorrection" placeholder="方位修正量">
+                <input type="number" id="pitchCorrection" placeholder="俯仰修正量">
+                <button id="setCorrectionBtn" disabled>设置修正量</button>
+            </div>
+
+            <!-- 航向参数设置 -->
+            <div class="control-group">
+                <input type="number" id="angle" placeholder="航向角度">
+                <input type="number" id="number" placeholder="航向编号">
+                <button id="setNavigationBtn" disabled>设置航向参数</button>
+            </div>
+
+            <!-- 火控控制 -->
+            <div class="control-group">
+                <button id="fireOnBtn" disabled>开火</button>
+                <button id="fireOffBtn" disabled>停火</button>
+            </div>
+
+            <!-- 检查模式控制 -->
+            <div class="control-group">
+                <button id="statusCheckBtn" disabled>状态检查</button>
+                <button id="calibrationCheckBtn" disabled>标定检查</button>
+            </div>
+
+            <!-- 工作状态切换 -->
+            <div class="control-group">
+                <button id="combatModeBtn" disabled>战斗模式</button>
+                <button id="checkModeBtn" disabled>检查模式</button>
+            </div>
+
+            <!-- 校轴控制 -->
+            <div class="control-group">
+                <button id="axisLeftBtn" disabled>左移</button>
+                <button id="axisRightBtn" disabled>右移</button>
+                <button id="axisUpBtn" disabled>上移</button>
+                <button id="axisDownBtn" disabled>下移</button>
+                <button id="axisSaveBtn" disabled>保存</button>
+                <button id="axisDefaultBtn" disabled>恢复默认</button>
+            </div>
+
+            <!-- 其他控制 -->
+            <div class="control-group">
+                <button id="skyLineOnBtn" disabled>海天线开启</button>
+                <button id="skyLineOffBtn" disabled>海天线关闭</button>
+            </div>
+
+            <!-- 显示控制 -->
+            <div class="control-group">
+                <button id="displayShowAllBtn" disabled>全显示</button>
+                <button id="displayHideAllBtn" disabled>全消隐</button>
+            </div>
+        </div>
+
+        <canvas id="videoCanvas"></canvas>
+    </div>
+    
+    <script>
+        let ws = null;
+        const canvas = document.getElementById('videoCanvas');
+        const ctx = canvas.getContext('2d');
+        const deviceSelect = document.getElementById('deviceSelect');
+        const connectBtn = document.getElementById('connectBtn');
+        const disconnectBtn = document.getElementById('disconnectBtn');
+
+        function connectWebSocket(deviceId) {
+            if (ws) {
+                ws.close();
+            }
+
+            ws = new WebSocket(`ws://${window.location.host}/ws/photoelectric/${deviceId}`);
+            
+            ws.onopen = function() {
+                console.log('WebSocket连接已建立');
+                connectBtn.disabled = true;
+                disconnectBtn.disabled = false;
+                enableControls(true);  // 启用所有控制按钮
+            };
+
+            ws.onmessage = function(event) {
+                console.log('Received WebSocket message');
+                const data = JSON.parse(event.data);
+                console.log('Parsed data:', data);
+                if (data.image) {
+                    console.log('Got image data, creating Image object');
+                    const img = new Image();
+                    img.onload = function() {
+                        console.log('Image loaded, dimensions:', img.width, 'x', img.height);
+                        if (canvas.width !== img.width || canvas.height !== img.height) {
+                            canvas.width = img.width;
+                            canvas.height = img.height;
+                        }
+                        ctx.drawImage(img, 0, 0);
+                        console.log('Image drawn to canvas');
+                    };
+                    img.onerror = function() {
+                        console.error('Error loading image');
+                    };
+                    img.src = 'data:image/jpeg;base64,' + data.image;
+                }
+            };
+            
+            ws.onclose = function() {
+                console.log('WebSocket连接已关闭');
+                connectBtn.disabled = false;
+                disconnectBtn.disabled = true;
+                enableControls(false);  // 禁用所有控制按钮
+            };
+        }
+
+        // 获取设备列表
+        fetch('/api/photoelectric/photoelectric1')
+            .then(response => response.json())
+            .then(devices => {
+                devices.forEach(device => {
+                    const option = document.createElement('option');
+                    option.value = device.deviceId;
+                    option.text = device.deviceName;
+                    deviceSelect.appendChild(option);
+                });
+            });
+
+        connectBtn.onclick = function() {
+            const deviceId = deviceSelect.value;
+            if (deviceId) {
+                connectWebSocket(deviceId);
+            } else {
+                alert('请选择设备');
+            }
+        };
+
+        disconnectBtn.onclick = function() {
+            if (ws) {
+                ws.close();
+            }
+        };
+
+        function enableControls(enabled) {
+            document.querySelectorAll('.control-panel button, .control-panel input').forEach(element => {
+                element.disabled = !enabled;
+            });
+        }
+
+        // 伺服控制
+        document.getElementById('servoOnBtn').onclick = () => {
+            const deviceId = deviceSelect.value;
+            fetch(`/api/photoelectric/${deviceId}/servo?powerOn=true`, {
+                method: 'POST'
+            }).then(response => {
+                if (!response.ok) throw new Error('伺服开启失败');
+                console.log('伺服已开启');
+            }).catch(error => console.error('错误:', error));
+        };
+
+        document.getElementById('servoOffBtn').onclick = () => {
+            const deviceId = deviceSelect.value;
+            fetch(`/api/photoelectric/${deviceId}/servo?powerOn=false`, {
+                method: 'POST'
+            }).then(response => {
+                if (!response.ok) throw new Error('伺服关闭失败');
+                console.log('伺服已关闭');
+            }).catch(error => console.error('错误:', error));
+        };
+
+        // 跟踪通道切换
+        document.getElementById('irTrackBtn').onclick = () => {
+            const deviceId = deviceSelect.value;
+            fetch(`/api/photoelectric/${deviceId}/track-channel?isIR=true`, {
+                method: 'POST'
+            }).then(response => {
+                if (!response.ok) throw new Error('切换红外失败');
+                console.log('已切换到红外跟踪');
+            }).catch(error => console.error('错误:', error));
+        };
+
+        document.getElementById('tvTrackBtn').onclick = () => {
+            const deviceId = deviceSelect.value;
+            fetch(`/api/photoelectric/${deviceId}/track-channel?isIR=false`, {
+                method: 'POST'
+            }).then(response => {
+                if (!response.ok) throw new Error('切换电视失败');
+                console.log('已切换到电视跟踪');
+            }).catch(error => console.error('错误:', error));
+        };
+
+        // GD指令
+        document.getElementById('returnBtn').onclick = () => {
+            const deviceId = deviceSelect.value;
+            fetch(`/api/photoelectric/${deviceId}/gd-command?command=归零`, {
+                method: 'POST'
+            }).then(response => {
+                if (!response.ok) throw new Error('归零失败');
+                console.log('执行归零');
+            }).catch(error => console.error('错误:', error));
+        };
+
+        document.getElementById('trackBtn').onclick = () => {
+            const deviceId = deviceSelect.value;
+            fetch(`/api/photoelectric/${deviceId}/gd-command?command=跟踪`, {
+                method: 'POST'
+            }).then(response => {
+                if (!response.ok) throw new Error('跟踪失败');
+                console.log('执行跟踪');
+            }).catch(error => console.error('错误:', error));
+        };
+
+        // 工作模式切换
+        document.getElementById('autoModeBtn').onclick = () => {
+            const deviceId = deviceSelect.value;
+            fetch(`/api/photoelectric/${deviceId}/work-mode?isAuto=true`, {
+                method: 'POST'
+            }).then(response => {
+                if (!response.ok) throw new Error('切换自动模式失败');
+                console.log('已切换到自动模式');
+            }).catch(error => console.error('错误:', error));
+        };
+
+        document.getElementById('manualModeBtn').onclick = () => {
+            const deviceId = deviceSelect.value;
+            fetch(`/api/photoelectric/${deviceId}/work-mode?isAuto=false`, {
+                method: 'POST'
+            }).then(response => {
+                if (!response.ok) throw new Error('切换手动模式失败');
+                console.log('已切换到手动模式');
+            }).catch(error => console.error('错误:', error));
+        };
+
+        // 目标参数设置
+        document.getElementById('setTargetBtn').onclick = () => {
+            const deviceId = deviceSelect.value;
+            const distance = document.getElementById('distance').value;
+            const azimuth = document.getElementById('azimuth').value;
+            const pitch = document.getElementById('pitch').value;
+            
+            fetch(`/api/photoelectric/${deviceId}/target?distance=${distance}&azimuth=${azimuth}&pitch=${pitch}`, {
+                method: 'POST'
+            }).then(response => {
+                if (!response.ok) throw new Error('设置目标参数失败');
+                console.log('目标参数已设置');
+            }).catch(error => console.error('错误:', error));
+        };
+
+        // 修正量设置
+        document.getElementById('setCorrectionBtn').onclick = () => {
+            const deviceId = deviceSelect.value;
+            const azimuthCorrection = document.getElementById('azimuthCorrection').value;
+            const pitchCorrection = document.getElementById('pitchCorrection').value;
+            
+            fetch(`/api/photoelectric/${deviceId}/correction?azimuthCorrection=${azimuthCorrection}&pitchCorrection=${pitchCorrection}`, {
+                method: 'POST'
+            }).then(response => {
+                if (!response.ok) throw new Error('设置修正量失败');
+                console.log('修正量已设置');
+            }).catch(error => console.error('错误:', error));
+        };
+
+        // 火控控制
+        document.getElementById('fireOnBtn').onclick = () => {
+            const deviceId = deviceSelect.value;
+            fetch(`/api/photoelectric/${deviceId}/fire-control?isFireOn=true`, {
+                method: 'POST'
+            }).then(response => {
+                if (!response.ok) throw new Error('开火失败');
+                console.log('已开火');
+            }).catch(error => console.error('错误:', error));
+        };
+
+        // 添加其他按钮的事件处理...（按照相同模式实现）
+    </script>
+</body>
+</html> 

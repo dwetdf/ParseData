@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>设备配置管理</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background-color: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+
+        .title {
+            font-size: 24px;
+            color: #333;
+            margin-bottom: 20px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid #eee;
+        }
+
+        .control-panel {
+            margin-bottom: 20px;
+            padding: 15px;
+            background-color: #f8f9fa;
+            border-radius: 6px;
+        }
+
+        .device-form {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 15px;
+        }
+
+        .form-group {
+            margin-bottom: 10px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 5px;
+            color: #555;
+        }
+
+        .form-group input, .form-group select {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+
+        .button-group {
+            margin-top: 15px;
+        }
+
+        button {
+            padding: 8px 16px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: 500;
+            margin-right: 10px;
+        }
+
+        .add-btn {
+            background-color: #28a745;
+            color: white;
+        }
+
+        .delete-btn {
+            background-color: #dc3545;
+            color: white;
+        }
+
+        .refresh-btn {
+            background-color: #007bff;
+            color: white;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+        }
+
+        th, td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #ddd;
+        }
+
+        th {
+            background-color: #f8f9fa;
+            font-weight: 600;
+        }
+
+        tr:hover {
+            background-color: #f5f5f5;
+        }
+
+        /* 确保特殊字段占据整行 */
+        #streamUrlGroup,
+        .electronic-field {
+            grid-column: 1 / -1;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1 class="title">设备配置管理</h1>
+        
+        <div class="control-panel">
+            <h3>添加设备</h3>
+            <div class="device-form">
+                <div class="form-group">
+                    <label for="deviceId">设备ID</label>
+                    <input type="text" id="deviceId" placeholder="例如: radar001">
+                </div>
+                <div class="form-group">
+                    <label for="deviceName">设备名称</label>
+                    <input type="text" id="deviceName" placeholder="例如: Radar Station 1">
+                </div>
+                <div class="form-group">
+                    <label for="deviceType">设备类型</label>
+                    <select id="deviceType" onchange="updateProtocolOptions()">
+                        <option value="RADAR">雷达</option>
+                        <option value="CAMERA">摄像头</option>
+                        <option value="PHOTOELECTRIC">光电</option>
+                        <option value="ELECTRIC_INVESTIGATION">电侦</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="ipAddress">IP地址</label>
+                    <input type="text" id="ipAddress" placeholder="例如: 127.0.0.1">
+                </div>
+                <div class="form-group">
+                    <label for="port">端口</label>
+                    <input type="number" id="port" placeholder="例如: 8080">
+                </div>
+                <div class="form-group">
+                    <label for="protocolType">协议类型</label>
+                    <input type="text" id="protocolType" readonly>
+                </div>
+                
+                <!-- 摄像头和光电设备的流地址字段 -->
+                <div class="form-group" id="streamUrlGroup" style="display: none;">
+                    <label for="streamUrl" id="streamUrlLabel">流地址</label>
+                    <input type="text" id="streamUrl" placeholder="例如: rtsp://admin:123456@192.168.1.123/stream0">
+                </div>
+                
+                <!-- 电侦设备特有字段 -->
+                <div class="form-group electronic-field" id="usernameGroup" style="display: none;">
+                    <label for="username">用户名</label>
+                    <input type="text" id="username" placeholder="请输入用户名">
+                </div>
+                <div class="form-group electronic-field" id="passwordGroup" style="display: none;">
+                    <label for="password">密码</label>
+                    <input type="password" id="password" placeholder="请输入密码">
+                </div>
+                <div class="form-group electronic-field" id="apiBaseUrlGroup" style="display: none;">
+                    <label for="apiBaseUrl">API基础URL</label>
+                    <input type="text" id="apiBaseUrl" placeholder="例如: http://192.168.1.100:8080/api">
+                </div>
+            </div>
+            <div class="button-group">
+                <button class="add-btn" onclick="addDevice()">添加设备</button>
+                <button class="refresh-btn" onclick="loadDevices()">刷新列表</button>
+            </div>
+        </div>
+
+        <table id="deviceTable">
+            <thead>
+                <tr>
+                    <th>设备ID</th>
+                    <th>设备名称</th>
+                    <th>设备类型</th>
+                    <th>IP地址</th>
+                    <th>端口</th>
+                    <th>协议类型</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody id="deviceList"></tbody>
+        </table>
+    </div>
+
+    <script>
+        // 加载设备列表
+        function loadDevices() {
+            fetch('/api/config')
+                .then(response => response.json())
+                .then(config => {
+                    const deviceList = document.getElementById('deviceList');
+                    deviceList.innerHTML = '';
+                    
+                    if (config.devices) {
+                        config.devices.forEach(device => {
+                            const row = document.createElement('tr');
+                            row.innerHTML = `
+                                <td>${device.deviceId}</td>
+                                <td>${device.deviceName}</td>
+                                <td>${device.deviceType}</td>
+                                <td>${device.ipAddress}</td>
+                                <td>${device.port}</td>
+                                <td>${device.protocolType}</td>
+                                <td>
+                                    <button class="delete-btn" onclick="deleteDevice('${device.deviceId}')">
+                                        删除
+                                    </button>
+                                </td>
+                            `;
+                            deviceList.appendChild(row);
+                        });
+                    }
+                })
+                .catch(error => {
+                    console.error('Error loading devices:', error);
+                    alert('加载设备列表失败');
+                });
+        }
+
+        // 修改设备类型对应的协议类型
+        const protocolsByDeviceType = {
+            'RADAR': ['Protocol1', 'Protocol2', 'Protocol3'],
+            'CAMERA': ['RTSP'],
+            'PHOTOELECTRIC': ['RTSP', 'UDP'],
+            'ELECTRIC_INVESTIGATION': ['HTTP']
+        };
+
+        // 修改添加设备函数中的逻辑
+        function addDevice() {
+            const deviceType = document.getElementById('deviceType').value;
+            const deviceData = {
+                deviceId: document.getElementById('deviceId').value,
+                deviceName: document.getElementById('deviceName').value,
+                deviceType: deviceType,
+                ipAddress: document.getElementById('ipAddress').value,
+                port: parseInt(document.getElementById('port').value),
+                protocolType: document.getElementById('protocolType').value
+            };
+
+            // 根据设备类型添加特定字段
+            if (deviceType === 'CAMERA') {
+                deviceData.mainStreamUrl = document.getElementById('streamUrl').value;
+            } else if (deviceType === 'PHOTOELECTRIC') {
+                deviceData.visibleLightUrl = document.getElementById('streamUrl').value;
+            } else if (deviceType === 'ELECTRIC_INVESTIGATION') {
+                deviceData.username = document.getElementById('username').value;
+                deviceData.password = document.getElementById('password').value;
+                deviceData.apiBaseUrl = document.getElementById('apiBaseUrl').value;
+            }
+
+            fetch(`/api/config/devices/${deviceData.deviceId}`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify(deviceData)
+            })
+            .then(response => {
+                if (!response.ok) {
+                    throw new Error('添加设备失败');
+                }
+                alert('设备添加成功');
+                loadDevices();
+                clearForm();
+            })
+            .catch(error => {
+                console.error('Error adding device:', error);
+                alert('添加设备失败');
+            });
+        }
+
+        // 删除设备
+        function deleteDevice(deviceId) {
+            if (confirm(`确定要删除设备 ${deviceId} 吗？`)) {
+                fetch(`/api/config/devices/${deviceId}`, {
+                    method: 'DELETE'
+                })
+                .then(response => {
+                    if (!response.ok) {
+                        throw new Error('删除设备失败');
+                    }
+                    alert('设备删除成功');
+                    loadDevices();
+                })
+                .catch(error => {
+                    console.error('Error deleting device:', error);
+                    alert('删除设备失败');
+                });
+            }
+        }
+
+        // 清空表单
+        function clearForm() {
+            document.getElementById('deviceId').value = '';
+            document.getElementById('deviceName').value = '';
+            document.getElementById('deviceType').value = 'RADAR';
+            document.getElementById('ipAddress').value = '';
+            document.getElementById('port').value = '';
+            document.getElementById('protocolType').value = '';
+            document.getElementById('streamUrl').value = '';
+            document.getElementById('username').value = '';
+            document.getElementById('password').value = '';
+            document.getElementById('apiBaseUrl').value = '';
+        }
+
+        // 修改更新协议选项的函数
+        function updateProtocolOptions() {
+            const deviceType = document.getElementById('deviceType').value;
+            const protocolInput = document.getElementById('protocolType');
+            const streamUrlGroup = document.getElementById('streamUrlGroup');
+            const usernameGroup = document.getElementById('usernameGroup');
+            const passwordGroup = document.getElementById('passwordGroup');
+            const apiBaseUrlGroup = document.getElementById('apiBaseUrlGroup');
+
+            // 设置协议类型
+            const protocols = {
+                'RADAR': 'Protocol1',
+                'CAMERA': 'RTSP',
+                'PHOTOELECTRIC': 'RTSP',
+                'ELECTRIC_INVESTIGATION': 'HTTP'
+            };
+            protocolInput.value = protocols[deviceType] || '';
+
+            // 控制字段显示/隐藏
+            if (deviceType === 'CAMERA' || deviceType === 'PHOTOELECTRIC') {
+                streamUrlGroup.style.display = 'block';
+                usernameGroup.style.display = 'none';
+                passwordGroup.style.display = 'none';
+                apiBaseUrlGroup.style.display = 'none';
+                document.getElementById('streamUrlLabel').textContent = 
+                    deviceType === 'CAMERA' ? 'RTSP流地址' : '可见光流地址';
+            } else if (deviceType === 'ELECTRIC_INVESTIGATION') {
+                streamUrlGroup.style.display = 'none';
+                usernameGroup.style.display = 'block';
+                passwordGroup.style.display = 'block';
+                apiBaseUrlGroup.style.display = 'block';
+            } else {
+                streamUrlGroup.style.display = 'none';
+                usernameGroup.style.display = 'none';
+                passwordGroup.style.display = 'none';
+                apiBaseUrlGroup.style.display = 'none';
+            }
+        }
+
+        // 页面加载时获取设备列表
+        document.addEventListener('DOMContentLoaded', () => {
+            updateProtocolOptions();
+            loadDevices();
+        });
+    </script>
+</body>
+</html>
