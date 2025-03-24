@@ -1,36 +1,116 @@
 package org.datacenter.parsedata.device.photoelectric.controlword;
+
+import lombok.Getter;
+
 /**
- * @author : [dou427]
- * @description : 控制字7的定义（激光控制）
+ * @author : [wangminan]
+ * @description : [一句话描述该类的功能]
  */
+public class ControlWord7 extends AbstractControlWord {
 
+    public ControlWord7() {
+        super();
+        for (int i = 0; i < 16; i++) {
+            controlWord[i] = 0;
+        }
+    }
 
-public class ControlWord7 {
-    // 激光加电控制 (b0)
-    public static final short LASER_POWER_OFF = 0x0000;      // 断电
-    public static final short LASER_POWER_ON = 0x0001;       // 加电
+    public ControlWord7(byte[] controlWord) {
+        // 两字节控制字 转换到16位数组
+        super();
+        for (int i = 0; i < 16; i++) {
+            this.controlWord[i] = (controlWord[0] >> i) & 0x01;
+        }
+    }
 
-    // 激光先导距离 (b1)
-    public static final short LASER_GUIDE_VALID = 0x0000;    // 有效
-    public static final short LASER_GUIDE_INVALID = 0x0002;  // 无效
+    // 激光加电 0x01
+    public void laserPowerOn() {
+        resetControlWord();
+        controlWord[15] = 1;
+    }
 
-    // 激光能量 (b2-b3)
-    public static final short LASER_ENERGY_1HZ = 0x0000;     // 1Hz
-    public static final short LASER_ENERGY_5HZ = 0x0004;     // 5Hz
-    public static final short LASER_ENERGY_12_5HZ = 0x0008;  // 12.5Hz
+    // 激光下电 0x00
+    public void laserPowerOff() {
+        resetControlWord();
+    }
 
-    // 激光测距 (b4)
-    public static final short LASER_RANGING_STOP = 0x0000;   // 停止
-    public static final short LASER_RANGING_START = 0x0010;  // 开始
+    public LaserPower getLaserPower() {
+        if (controlWord[15] == 1) {
+            return LaserPower.ON;
+        } else if (controlWord[15] == 0) {
+            return LaserPower.OFF;
+        }
+        return null;
+    }
 
-    // TODO:添加激光自检 (b5)
-    // 激光自检(b5)
-    public static final short LASER_SELF_CHECK_STOP = 0x0000;  // 自检停止
-    public static final short LASER_SELF_CHECK_START = 0x0020; // 自检开始
+    public void setLaserPower(LaserPower laserPower) {
+        if (laserPower == LaserPower.ON) {
+            laserPowerOn();
+        } else if (laserPower == LaserPower.OFF) {
+            laserPowerOff();
+        }
+    }
 
-    // 掩码定义
-    public static final short MASK_POWER = 0x0001;          // 加电控制掩码
-    public static final short MASK_GUIDE = 0x0002;          // 先导距离掩码
-    public static final short MASK_ENERGY = 0x000C;         // 能量掩码
-    public static final short MASK_RANGING = 0x0010;        // 测距掩码
+    // 激光能量1Hz
+    public void laserEnergy1Hz() {
+        resetControlWord();
+    }
+
+    // 激光能量5Hz
+    public void laserEnergy5Hz() {
+        resetControlWord();
+        controlWord[13] = 1;
+    }
+
+    // 激光能量12.5Hz
+    public void laserEnergy12_5Hz() {
+        resetControlWord();
+        controlWord[12] = 1;
+    }
+
+    public LaserEnergy getLaserEnergy() {
+        if (controlWord[13] == 0 && controlWord[12] == 0) {
+            return LaserEnergy._1HZ;
+        } else if (controlWord[13] == 1 && controlWord[12] == 0) {
+            return LaserEnergy._5HZ;
+        } else if (controlWord[13] == 0 && controlWord[12] == 1) {
+            return LaserEnergy._12_5HZ;
+        }
+        return null;
+    }
+
+    public void setLaserEnergy(LaserEnergy laserEnergy) {
+        if (laserEnergy == LaserEnergy._1HZ) {
+            laserEnergy1Hz();
+        } else if (laserEnergy == LaserEnergy._5HZ) {
+            laserEnergy5Hz();
+        } else if (laserEnergy == LaserEnergy._12_5HZ) {
+            laserEnergy12_5Hz();
+        }
+    }
+
+    @Getter
+    public enum LaserPower {
+        ON(1),
+        OFF(2);
+
+        private final int value;
+
+        LaserPower(int value) {
+            this.value = value;
+        }
+    }
+
+    @Getter
+    public enum LaserEnergy {
+        _1HZ(0,0),
+        _5HZ(0, 1),
+        _12_5HZ(1,0);
+
+        private final int[] value;
+
+        LaserEnergy(int... value) {
+            this.value = value;
+        }
+    }
 }

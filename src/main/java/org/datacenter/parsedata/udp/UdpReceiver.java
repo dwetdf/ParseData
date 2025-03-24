@@ -20,12 +20,14 @@ import java.util.Map;
 import java.util.HashMap;
 import java.util.stream.Collectors;
 import java.util.Arrays;
-import java.util.concurrent.ConcurrentHashMap;
+import org.datacenter.parsedata.config.BaseCache;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.ArrayList;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import org.datacenter.parsedata.manager.DeviceManager;
+import org.datacenter.parsedata.device.photoelectric.service.DeviceControlService;
+import org.datacenter.parsedata.util.PhotoElectronicByteUtil.*;
 /**
  * @author : [dou427]
  * @description : udp客户端
@@ -33,15 +35,19 @@ import org.datacenter.parsedata.manager.DeviceManager;
 @Slf4j
 @Component
 public class UdpReceiver {
-    private final ApplicationContext applicationContext;
     private final DeviceManager deviceManager;
+    private final DeviceControlService deviceControlService;
     private final Map<Integer, DatagramSocket> receiverSockets = new ConcurrentHashMap<>();
     private final Map<Integer, Thread> receiverThreads = new ConcurrentHashMap<>();
     private final Map<Integer, AtomicBoolean> runningFlags = new ConcurrentHashMap<>();
+    private static int counter = 0;
+    private static int counterType = 0;  // 1: 方位操纵, 2: 俯仰操纵
 
-    public UdpReceiver(ApplicationContext applicationContext, DeviceManager deviceManager) {
-        this.applicationContext = applicationContext;
+    public UdpReceiver(
+            DeviceManager deviceManager,
+            DeviceControlService deviceControlService) {
         this.deviceManager = deviceManager;
+        this.deviceControlService = deviceControlService;
     }
 
     @PostConstruct
@@ -199,6 +205,42 @@ public class UdpReceiver {
                 udpData.getProtocol(), 
                 udpData.getData().length);
 
+            // 光电设备数据验证和处理
+            if (matchedPhotoelectricDevice != null) {
+                // 验证数据长度
+                if (data.length == 66) {
+                    // 解析消息标识
+                    int messageId = ((data[0] & 0xFF) << 8) | (data[1] & 0xFF);
+                    
+                    if (messageId == 0x0250) {  // 验证消息标识
+                        // 更新接收缓存
+                        BaseCache.receiveMessage = data.clone();
+                        
+
+                        // 检查归零状态
+                        int statusWord1 = ((data[2] & 0xFF) << 8) | (data[3] & 0xFF);
+                        if ((statusWord1 & 0x0001) == 1) {  // 归零状态位为1
+                            log.info("Device {} status: return to zero completed, updating control word", 
+                                matchedPhotoelectricDevice.getDeviceId());
+                            
+                            // 修改控制字1，设置停托架状态
+                            byte[] controlWord1 = BaseCache.sendContent.getControlWord1();
+                            int newValue = (bytesToUnsignedShort(controlWord1) & 0xFF0F) | 0x10;
+                            BaseCache.sendContent.setControlWord1(intToBytes(newValue));
+                            BaseCache.sendContent.setCheckSumAndRewriteContol();
+                        }
+
+                        // 发送响应消息
+                        BaseCache.sendContent.setCheckSumAndRewriteContol();
+                        deviceControlService.sendCommand(matchedPhotoelectricDevice.getDeviceId(), senderIp, port, 
+                            BaseCache.sendContent.getMessage());
+
+                        // 处理计数器逻辑
+                        handleCounter();
+                    }
+                }
+            }
+
         } catch (Exception e) {
             log.error("Error processing received data from {}:{}: {}", senderIp, port, e.getMessage(), e);
         }
@@ -286,5 +328,41 @@ public class UdpReceiver {
 
     private List<PhotoelectricDevice> getPhotoelectricDevices() {
         return deviceManager.getPhotoelectricDevices();
+    }
+
+    // 处理计数器逻辑
+    private void handleCounter() {
+        if (counter > 1) {
+            log.debug("Counter decremented: {}", counter);
+            counter--;
+        } else {
+            counter = 0;
+            
+            switch (counterType) {
+                case 1:  // 方位操纵
+                    BaseCache.sendContent.setJoystickAzimuth(0);
+                    break;
+                case 2:  // 俯仰操纵
+                    BaseCache.sendContent.setJoystickElevation(0);
+                    break;
+            }
+            
+            if (counterType > 0) {
+                BaseCache.sendContent.setCheckSumAndRewriteContol();
+            }
+            
+            counterType = 0;
+        }
+    }
+
+    private int bytesToUnsignedShort(byte[] bytes) {
+        return ((bytes[0] & 0xFF) << 8) | (bytes[1] & 0xFF);
+    }
+
+    private byte[] intToBytes(int value) {
+        return new byte[] {
+            (byte) ((value >> 8) & 0xFF),
+            (byte) (value & 0xFF)
+        };
     }
 } 

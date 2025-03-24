@@ -13,12 +13,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.web.socket.WebSocketSession;
-import org.datacenter.parsedata.device.photoelectric.parser.data.*;
+
 
 import org.datacenter.parsedata.device.photoelectric.service.VideoStreamService;
 import org.datacenter.parsedata.device.photoelectric.service.DeviceControlService;
 import org.datacenter.parsedata.device.photoelectric.service.DataProcessingService;
-import org.datacenter.parsedata.device.photoelectric.service.DeviceStatusService;
 
 /**
  * @author : [dou427]
@@ -34,7 +33,7 @@ public class PhotoelectricDevice extends AbstractDevice {
     private final VideoStreamService videoStreamService;
     private final DeviceControlService deviceControlService;
     private final DataProcessingService dataProcessingService;
-    private final DeviceStatusService deviceStatusService;
+
 
     private final DataForwardStrategy dataForwardStrategy;
 
@@ -44,32 +43,7 @@ public class PhotoelectricDevice extends AbstractDevice {
 
     private boolean isAutoMode;  // 添加工作模式字段
 
-    // 伺服状态
-    private String servoMode;
 
-    // 跟踪状态
-    private TrackStatus trackingStatus;
-    private String trackingChannel;
-    private TrackAlgorithm trackingAlgorithm;
-
-    // 设备电源和就绪状态
-    private boolean servoPowerStatus;
-    private boolean servoReadyStatus;
-    private boolean gyroPowerStatus;
-    private boolean gyroReadyStatus;
-    private boolean cameraPowerStatus;
-    private boolean cameraReadyStatus;
-    private boolean laserPowerStatus;
-    private boolean laserReadyStatus;
-
-    // 测量数据
-    private double laserDistance;
-    private double azimuthAngle;
-    private double pitchAngle;
-    private double azimuthSpeed;
-    private double pitchSpeed;
-    private double azimuthError;
-    private double pitchError;
 
     public PhotoelectricDevice(
             String deviceId,
@@ -80,14 +54,12 @@ public class PhotoelectricDevice extends AbstractDevice {
             VideoStreamService videoStreamService,
             DeviceControlService deviceControlService,
             DataProcessingService dataProcessingService,
-            DeviceStatusService deviceStatusService,
             DataForwardStrategy dataForwardStrategy) {
         super(deviceId, deviceName, DeviceType.PHOTOELECTRIC, ipAddress, port, "UDP");
         this.visibleLightUrl = visibleLightUrl;
         this.videoStreamService = videoStreamService;
         this.deviceControlService = deviceControlService;
         this.dataProcessingService = dataProcessingService;
-        this.deviceStatusService = deviceStatusService;
         this.dataForwardStrategy = dataForwardStrategy;
 
         // 初始化数据处理服务
@@ -161,142 +133,6 @@ public class PhotoelectricDevice extends AbstractDevice {
 
 
 
-    // 设备控制方法
-
-    // TODO:添加设置目标参数
-    // 设置目标参数
-    public void setTargetParameters(int distance, int azimuth, int pitch) {
-        deviceControlService.setTargetParameters(getDeviceId(), getIpAddress(), getPort(), distance, azimuth, pitch);
-    }
-
-    // TODO:添加设置修正量
-    // 设置修正量
-    public void setCorrections(int azimuthCorrection, int pitchCorrection) {
-        deviceControlService.setCorrections(getDeviceId(), getIpAddress(), getPort(), azimuthCorrection, pitchCorrection);
-    }
-
-    // TODO:添加设置航向参数
-    // 设置航向参数
-    public void setNavigationParameters(int angle, int number) {
-        deviceControlService.setNavigationParameters(getDeviceId(), getIpAddress(), getPort(),angle, number );
-    }
-
-    // TODO:添加设置十字线控制
-    // 设置十字线控制
-    public void setCrossHairPosition(boolean isAzimuth, boolean isIncrease) {
-        deviceControlService.setCrossHairPosition(getDeviceId(), getIpAddress(), getPort(), isAzimuth, isIncrease);
-    }
-
-    // TODO:添加视场切换（待定）
-    // 视场切换
-    public void switchFieldOfView(String fovCommand) {
-        deviceControlService.switchFieldOfView(getDeviceId(), getIpAddress(), getPort(), fovCommand);
-    }
-
-    // 伺服开机/关机
-    public void controlServo(boolean isOn) {
-        deviceControlService.controlServo(getDeviceId(), getIpAddress(), getPort(), isOn);
-    }
-
-    // 跟踪通道切换：红外/电视
-    public void switchTrackChannel(boolean isIR) {
-        deviceControlService.switchTrackChannel(getDeviceId(), getIpAddress(), getPort(), isIR);
-    }
-
-    public void setWorkMode(boolean isAuto) {
-        deviceControlService.setWorkMode(getDeviceId(), getIpAddress(), getPort(), isAuto);
-    }
-
-    public void executeGDCommand(String command) {
-        deviceControlService.executeGDCommand(getDeviceId(), getIpAddress(), getPort(), command);
-    }
-
-    // TODO:添加火控指令：开火/停火
-    public void controlFire(boolean isFireOn) {
-        deviceControlService.controlFire(getDeviceId(), getIpAddress(), getPort(), isFireOn);
-    }
-
-    // TODO:添加检查模式指令：状态检查/标定检查
-    public void setCheckMode(boolean isStatusCheck) {
-        deviceControlService.setCheckMode(getDeviceId(), getIpAddress(), getPort(), isStatusCheck);
-    }
-
-    // TODO:添加伺服微调模式切换指令：不移动，备用1/2/3/4
-    public void setServoAdjustMode(String mode) {
-        deviceControlService.setServoAdjustMode(getDeviceId(), getIpAddress(), getPort(), mode);
-    }
-    // TODO:添加标定状态检查：有效/保存
-    public void setCalibration(String state) {
-        deviceControlService.setCalibration(getDeviceId(), getIpAddress(), getPort(), state);
-    }
-
-    // TODO:添加工作状态指令：战斗/检查
-    public void setWorkState(boolean isCombat) {
-        deviceControlService.setWorkState(getDeviceId(), getIpAddress(), getPort(), isCombat);
-    }
-
-    // TODO:添加跟踪器工作模式指令：跟踪/待机
-    public void setTrackerWorkingMode(boolean isTracking) {
-        deviceControlService.setTrackerWorkingMode(getDeviceId(), getIpAddress(), getPort(), isTracking);
-    }
-
-    // TODO:添加跟踪目标极性指令：白/黑
-    public void setTargetPolarity(boolean isWhite) {
-        deviceControlService.setTargetPolarity(getDeviceId(), getIpAddress(), getPort(), isWhite);
-    }
-
-    // TODO:添加跟踪模式指令：对空/备用
-    public void setTrackMode(String mode) {
-        deviceControlService.setTrackMode(getDeviceId(), getIpAddress(), getPort(), mode);
-    }
-
-    // TODO:添加跟踪算法指令：质心/相关
-    public void setTrackAlgorithm(String algorithm) {
-        deviceControlService.setTrackAlgorithm(getDeviceId(), getIpAddress(), getPort(), algorithm);
-    }
-
-    // TODO:添加校轴命令指令：左移/右移/上移/下移/保存/恢复
-    public void setAxisCommand(String command) {
-        deviceControlService.setAxisCommand(getDeviceId(), getIpAddress(), getPort(), command);
-    }
-
-    // TODO:添加校轴开关指令：开/关
-    public void setAxisSwitch(boolean isOn) {
-        deviceControlService.setAxisSwitch(getDeviceId(), getIpAddress(), getPort(), isOn);
-    }
-
-    // TODO:添加海天线开关指令：开/关
-    public void setSkyLineSwitch(boolean isOn) {
-        deviceControlService.setSkyLineSwitch(getDeviceId(), getIpAddress(), getPort(), isOn);
-    }
-
-    // TODO:添加跟踪器字符显示指令：全显示/全消隐
-    public void setDisplayMode(String mode) {
-        deviceControlService.setDisplayMode(getDeviceId(), getIpAddress(), getPort(), mode);
-    }
-
-    // TODO:添加设置激光加电状态
-    public void setLaserPower(boolean isOn) {
-        deviceControlService.setLaserPower(getDeviceId(), getIpAddress(), getPort(), isOn);
-    }
-
-    // TODO:添加设置激光先导距离有效性
-    public void setLaserGuide(boolean isValid) {
-        deviceControlService.setLaserGuide(isValid);
-    }
-
-    // TODO:添加设置激光能量
-    public void setLaserEnergy(String energyMode) {
-        deviceControlService.setLaserEnergy(energyMode);
-    }
-
-    // TODO:添加设置激光测距状态
-    public void setLaserControl(boolean isStart) {
-        deviceControlService.setLaserControl(isStart);
-    }
-
-
-
     // WebSocket 会话管理
     public void addWebSocketSession(String sessionId, WebSocketSession session) {
         videoStreamService.addWebSocketSession(sessionId, session);
@@ -306,10 +142,6 @@ public class PhotoelectricDevice extends AbstractDevice {
         videoStreamService.removeWebSocketSession(sessionId);
     }
 
-    // 获取设备状态信息
-    public DeviceStatusInfo getDeviceStatus() {
-        return deviceStatusService.getDeviceStatusInfo();
-    }
 
     @Override
     protected boolean checkConnection() {
@@ -334,5 +166,123 @@ public class PhotoelectricDevice extends AbstractDevice {
         log.info("Attempting to reconnect PhotoelectricDevice {}", getDeviceId());
         disconnect();
         connect();
+    }
+
+
+    // 设备控制方法
+
+    // 设置目标参数
+    public void setTargetParameters(int distance, double azimuth, double pitch) {
+        try {
+            deviceControlService.setTargetParameters(getDeviceId(), getIpAddress(), getPort(),
+                    distance, azimuth, pitch);
+            log.debug("Target parameters set for device {}: distance={}, azimuth={}, pitch={}",
+                    getDeviceId(), distance, azimuth, pitch);
+        } catch (Exception e) {
+            log.error("Failed to set target parameters for device {}: {}", getDeviceId(), e.getMessage());
+            throw e;
+        }
+    }
+
+    // 设置修正量
+    public void setCorrections(double azimuthCorrection, double pitchCorrection) {
+        deviceControlService.setCorrections(
+            getDeviceId(),
+            getIpAddress(),
+            getPort(),
+            azimuthCorrection,
+            pitchCorrection
+        );
+    }
+// 设置航向参数
+    public void setNavigationParameters(double angle, int number) {
+        try {
+            deviceControlService.setNavigationParameters(getDeviceId(), getIpAddress(), getPort(), angle, number);
+            log.debug("Navigation parameters set for device {}: angle={}, number={}",
+                    getDeviceId(), angle, number);
+        } catch (Exception e) {
+            log.error("Failed to set navigation parameters for device {}: {}", getDeviceId(), e.getMessage());
+            throw new RuntimeException("Navigation parameters setting failed", e);
+        }
+    }
+    // 伺服控制
+    public void controlServo(boolean isOn) {
+        try {
+            deviceControlService.controlServo(getDeviceId(), getIpAddress(), getPort(), isOn);
+            log.debug("Servo control set for device {}: isOn={}", getDeviceId(), isOn);
+        } catch (Exception e) {
+            log.error("Failed to control servo for device {}: {}", getDeviceId(), e.getMessage());
+            throw e;
+        }
+    }
+
+    // 工作模式控制
+    public void setWorkMode(boolean isAuto) {
+        deviceControlService.setWorkMode(getDeviceId(), getIpAddress(), getPort(), isAuto);
+    }
+    // 红外电源控制
+    public void setIRPower(boolean isOn) {
+        deviceControlService.setIRPower(getDeviceId(), getIpAddress(), getPort(), isOn);
+    }
+
+    // 激光电源控制
+    public void setLaserPower(boolean isOn) {
+        deviceControlService.setLaserPower(getDeviceId(), getIpAddress(), getPort(), isOn);
+    }
+
+    // 激光能量设定
+    public void setLaserEnergy(int type) {
+        deviceControlService.setLaserEnergy(getDeviceId(), getIpAddress(), getPort(), type);
+    }
+
+
+    
+
+    // 激光发射/停止控制
+    public void launchOrStop(boolean isLaunch) {
+        try {
+            deviceControlService.launchOrStop(getDeviceId(), getIpAddress(), getPort(), isLaunch);
+            log.debug("Laser launch control set for device {}: isLaunch={}", getDeviceId(), isLaunch);
+        } catch (Exception e) {
+            log.error("Failed to control laser launch for device {}: {}", getDeviceId(), e.getMessage());
+            throw new RuntimeException("Laser launch control failed", e);
+        }
+    }
+
+    public void setZeroPosition() {
+        deviceControlService.setZeroPosition(getDeviceId(), getIpAddress(), getPort());
+    }
+
+    public void setTrackingMode(boolean isTracking) {
+        deviceControlService.setTrackingMode(getDeviceId(), getIpAddress(), getPort(), isTracking);
+    }
+
+    public void setCaptureMode(boolean isCapture) {
+        deviceControlService.setCaptureMode(getDeviceId(), getIpAddress(), getPort(), isCapture);
+    }
+
+    public void setGuidanceMode(int targetDistance, double targetAzimuth, double targetElevation, int guidanceType) {
+        deviceControlService.setGuidanceMode(getDeviceId(), getIpAddress(), getPort(),
+                targetDistance, targetAzimuth, targetElevation, guidanceType);
+    }
+
+    public void cancelGuidanceMode() {
+        deviceControlService.cancelGuidanceMode(getDeviceId(), getIpAddress(), getPort());
+    }
+
+    public void manipulate(int type, boolean isLongPress) {
+        deviceControlService.manipulate(getDeviceId(), getIpAddress(), getPort(), type, isLongPress);
+    }
+
+    public void setChannel(boolean isTV) {
+        deviceControlService.setChannel(getDeviceId(), getIpAddress(), getPort(), isTV);
+    }
+
+    public void setTargetPolarity(boolean isBlack) {
+        deviceControlService.setTargetPolarity(getDeviceId(), getIpAddress(), getPort(), isBlack);
+    }
+
+    public void setIRPolarity(boolean isWhite) {
+        deviceControlService.setIRPolarity(getDeviceId(), getIpAddress(), getPort(), isWhite);
     }
 } 

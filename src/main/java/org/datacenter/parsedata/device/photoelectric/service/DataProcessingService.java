@@ -3,17 +3,17 @@ package org.datacenter.parsedata.device.photoelectric.service;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.datacenter.parsedata.service.strategy.DataForwardStrategy;
-import org.datacenter.parsedata.device.photoelectric.parser.PhotoelectricParser;
 import org.datacenter.parsedata.udp.UdpData;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.time.LocalDateTime;
-import org.datacenter.parsedata.device.photoelectric.parser.*;
-import org.datacenter.parsedata.device.photoelectric.parser.data.*;
+import org.datacenter.parsedata.device.photoelectric.statusWord.*;
 import org.datacenter.parsedata.device.photoelectric.PhotoelectricData;
 import org.bytedeco.javacv.FFmpegFrameGrabber;
 import java.util.concurrent.atomic.AtomicLong;
 import org.datacenter.parsedata.device.photoelectric.PhotoelectricDataWrapper;
-
+import org.datacenter.parsedata.device.photoelectric.message.GdToControl;
+import org.datacenter.parsedata.config.BaseCache;
+import static org.datacenter.parsedata.util.PhotoElectronicByteUtil.*;
 /**
  * @author : [dou427]
  * @description : 光电设备数据处理服务
@@ -22,19 +22,14 @@ import org.datacenter.parsedata.device.photoelectric.PhotoelectricDataWrapper;
 @Service
 public class DataProcessingService {
     private final DataForwardStrategy dataForwardStrategy;
-    private final DeviceStatusService deviceStatusService;
     
-    // 设备状态数据
     private String deviceId;
     private String visibleLightUrl;
     private FFmpegFrameGrabber visibleLightGrabber;
     private final AtomicLong visibleLightFrameCount = new AtomicLong(0);
 
-    public DataProcessingService(
-            DataForwardStrategy dataForwardStrategy,
-            DeviceStatusService deviceStatusService) {
+    public DataProcessingService(DataForwardStrategy dataForwardStrategy) {
         this.dataForwardStrategy = dataForwardStrategy;
-        this.deviceStatusService = deviceStatusService;
     }
 
     public void initialize(String deviceId, String visibleLightUrl, FFmpegFrameGrabber grabber) {
@@ -44,120 +39,101 @@ public class DataProcessingService {
     }
 
     public void handleData(UdpData data, String originalDeviceId) {
+        if (data == null || data.getData() == null) {
+            log.error("Received null data for device {}", originalDeviceId);
+            return;
+        }
+
         try {
-            if (data == null || data.getData() == null) {
-                log.error("Received null data for device {}", originalDeviceId);
-                return;
+            // 更新BaseCache中的接收消息
+            byte[] receivedData = data.getData();
+            log.info("Received data for device {}: {}", originalDeviceId, bytesToHexString(BaseCache.receiveMessage));
+            if (receivedData.length > 0) {
+                BaseCache.receiveMessage = receivedData.clone();  // 使用clone避免引用问题
+                log.debug("Updated BaseCache.receiveMessage for device {}", originalDeviceId);
             }
 
-            log.debug("Processing data for device: {}", originalDeviceId);
-
-            // 解析响应数据
-            PhotoelectricResponse response = PhotoelectricParser.parseResponse(data.getData());
-            if (response == null) {
-                log.error("Failed to parse response data for device {}", originalDeviceId);
-                return;
-            }
-
-            // 更新设备状态
-            updateDeviceStatus(response);
-            
-            // 转发UDP数据，传入原始deviceId
-            updateAndForwardUdpData(originalDeviceId);
-
+            // 处理设备数据
+            GdToControl gdResponse = new GdToControl(receivedData);
+            PhotoelectricData photoData = buildPhotoelectricData(originalDeviceId, gdResponse);
+            forwardData(photoData);
         } catch (Exception e) {
-            log.error("Error handling data for device {}: {}", originalDeviceId, e.getMessage());
+            log.error("Error processing data for device {}: {}", originalDeviceId, e.getMessage(), e);
         }
     }
 
-    private void updateDeviceStatus(PhotoelectricResponse response) {
-        // 获取并更新状态字1信息
-        StatusInfo statusInfo = response.getStatus();
-        if (statusInfo != null) {
-            deviceStatusService.updateDeviceStatus(statusInfo);
-            deviceStatusService.updateServoStatus(statusInfo.getServoStatus());
-            
-            if (!statusInfo.getWorkStatus().isNormal()) {
-                log.warn("Device {} is in fault state", deviceId);
-            }
-        }
-
-        // 获取并更新状态字2信息
-        if (response.getStatusWords().length > 1) {
-            StatusWord2Info status2 = StatusWord2.parseStatus(response.getStatusWords()[1]);
-            deviceStatusService.updateTrackingStatus(status2);
-        }
-
-        // 获取并更新状态字5信息
-        if (response.getStatusWords().length > 4) {
-            StatusWord5Info status5 = StatusWord5.parseStatus(response.getStatusWords()[4]);
-            deviceStatusService.updateDevicePowerStatus(status5);
-        }
-
-        // 更新测量数据
-        deviceStatusService.updateMeasurementData(response);
-    }
-
-    private void updateAndForwardUdpData(String originalDeviceId) {
+    private PhotoelectricData buildPhotoelectricData(String deviceId, GdToControl gdResponse) {
         PhotoelectricData data = new PhotoelectricData();
         
-        // 获取当前设备状态
-        DeviceStatusInfo statusInfo = deviceStatusService.getDeviceStatusInfo();
-        
-        // 使用原始deviceId
-        data.setDeviceId(originalDeviceId);
+        // 基本信息
+        data.setDeviceId(deviceId);
         data.setTimestamp(LocalDateTime.now());
         
-        // 从状态服务获取并设置数据
-        data.setLaserDistance(statusInfo.getLaserDistance());
-        data.setAzimuthAngle(statusInfo.getAzimuthAngle());
-        data.setPitchAngle(statusInfo.getPitchAngle());
-        data.setAzimuthSpeed(statusInfo.getAzimuthSpeed());
-        data.setPitchSpeed(statusInfo.getPitchSpeed());
-        data.setAzimuthError(statusInfo.getAzimuthError());
-        data.setPitchError(statusInfo.getPitchError());
+        // 状态信息
+        StatusWord1 status1 = gdResponse.getStatusWord1();
+        StatusWord2 status2 = gdResponse.getStatusWord2();
+        StatusWord5 status5 = gdResponse.getStatusWord5();
         
-        // 设备状态信息
-        data.setAutoMode(statusInfo.isAutoMode());
-        data.setServoMode(statusInfo.getServoMode());
-        data.setTrackingStatus(statusInfo.getTrackingStatus().toString());
-        data.setTrackingChannel(statusInfo.getTrackingChannel());
-        data.setServoPowerStatus(statusInfo.isServoPowerStatus());
-        data.setServoReadyStatus(statusInfo.isServoReadyStatus());
+        // 使用现有的方法获取状态
+        data.setAutoMode(status1.getWorkWay() == 0);  // 0=自动，1=人工
+        data.setTrackingStatus(getTrackStatusString(status2.getTrackStatus()));
+        data.setTrackingChannel(status2.getTrackChannel() == 0 ? "电视" : "红外");
+        data.setServoPowerStatus(status5.getPowerOnStatus() == 1);
+        data.setServoReadyStatus(status5.getRangingStatus() == 1);
         
-        // 转发数据
+        // 添加新的状态信息
+        data.setIsCorrelation(status2.getTrackAlgorithm() == 1);  // 跟踪算法
+        data.setIsPolarityBlack(status2.getTargetPolarity() == 1);  // 目标极性
+        data.setServerPowerStatus(status1.getPowerOnStatus() == 2);  // 伺服电源状态
+        data.setLaserEnergy(status5.getLaserFrequency());  // 激光能量
+        
+        // 测量数据
+        data.setLaserDistance(gdResponse.getLaserDistance());
+        data.setAzimuthAngle(gdResponse.getGdAzimuth());
+        data.setPitchAngle(gdResponse.getGdPitchAngle());
+        data.setAzimuthSpeed(gdResponse.getGyroAzimuthSpeed());
+        data.setPitchSpeed(gdResponse.getGyroPitchAngleSpeed());
+        data.setAzimuthError(gdResponse.getAzimuthTrackingError());
+        data.setPitchError(gdResponse.getPitchTrackingError());
+        
+        // 视频流信息
+        setVideoStreamInfo(data);
+        
+        return data;
+    }
+
+    private String getTrackStatusString(int status) {
+        switch (status) {
+            case 0:
+                return "LOST";       // 目标丢失
+            case 1:
+                return "TRACKING";   // 捕获好
+            case 2:
+                return "SEARCHING";  // 记忆跟踪
+            default:
+                return "UNKNOWN";
+        }
+    }
+
+    private void setVideoStreamInfo(PhotoelectricData data) {
+        data.setVisibleLightUrl(visibleLightUrl);
+        data.setVisibleLightStatus(isStreamActive(visibleLightGrabber));
+        data.setVisibleLightFrameCount(visibleLightFrameCount.get());
+        
+        if (visibleLightGrabber != null) {
+            data.setWidth(visibleLightGrabber.getImageWidth());
+            data.setHeight(visibleLightGrabber.getImageHeight());
+            data.setFps((int) visibleLightGrabber.getVideoFrameRate());
+            data.setCodec(visibleLightGrabber.getVideoCodecName());
+            data.setResolution(data.getWidth() + "x" + data.getHeight());
+        }
+    }
+
+    private void forwardData(PhotoelectricData data) {
         ObjectNode jsonData = PhotoelectricDataWrapper.wrapDeviceStatusData(data);
         if (jsonData != null) {
             dataForwardStrategy.forward(jsonData);
-        }
-    }
-
-    public void updateAndForwardRtspData(String originalDeviceId) {
-        PhotoelectricData data = new PhotoelectricData();
-        data.setDeviceId(originalDeviceId);
-        data.setTimestamp(LocalDateTime.now());
-
-        // 设置视频流相关参数
-        data.setVisibleLightUrl(visibleLightUrl);
-        data.setVisibleLightStatus(isStreamActive(visibleLightGrabber));
-
-        if (visibleLightGrabber != null) {
-            try {
-                data.setWidth(visibleLightGrabber.getImageWidth());
-                data.setHeight(visibleLightGrabber.getImageHeight());
-                data.setFps((int) visibleLightGrabber.getVideoFrameRate());
-                data.setCodec(visibleLightGrabber.getVideoCodecName());
-                data.setResolution(data.getWidth() + "x" + data.getHeight());
-                data.setVisibleLightFrameCount(visibleLightFrameCount.get());
-            } catch (Exception e) {
-                log.warn("Error getting stream parameters: {}", e.getMessage());
-            }
-        }
-
-        // 转发RTSP数据
-        ObjectNode jsonData = PhotoelectricDataWrapper.wrapRtspData(data);
-        if (jsonData != null) {
-            dataForwardStrategy.forward(jsonData);
+            log.debug("Successfully forwarded data for device: {}", data.getDeviceId());
         }
     }
 
@@ -173,5 +149,18 @@ public class DataProcessingService {
 
     public void incrementFrameCount() {
         visibleLightFrameCount.incrementAndGet();
+    }
+
+    public void updateAndForwardRtspData(String deviceId) {
+        PhotoelectricData data = PhotoelectricData.builder()
+            .deviceId(deviceId)
+            .timestamp(LocalDateTime.now())
+            .visibleLightUrl(visibleLightUrl)
+            .visibleLightStatus(isStreamActive(visibleLightGrabber))
+            .visibleLightFrameCount(visibleLightFrameCount.get())
+            .build();
+        
+        setVideoStreamInfo(data);
+        forwardData(data);
     }
 }

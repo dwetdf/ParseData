@@ -104,4 +104,23 @@ public class PhotoelectricData {
     
     @Schema(description = "命令响应消息")
     private String commandResponseMessage;   // 命令响应消息
+
+    private boolean isCorrelation;      // 跟踪算法
+    private boolean isPolarityBlack;    // 目标极性
+    private boolean serverPowerStatus;  // 伺服电源状态
+
+    private double laserEnergy;  // 激光能量
+
+    // Getters and Setters
+    public boolean getIsCorrelation() { return isCorrelation; }
+    public void setIsCorrelation(boolean isCorrelation) { this.isCorrelation = isCorrelation; }
+
+    public boolean getIsPolarityBlack() { return isPolarityBlack; }
+    public void setIsPolarityBlack(boolean isPolarityBlack) { this.isPolarityBlack = isPolarityBlack; }
+
+    public boolean getServerPowerStatus() { return serverPowerStatus; }
+    public void setServerPowerStatus(boolean serverPowerStatus) { this.serverPowerStatus = serverPowerStatus; }
+
+    public double getLaserEnergy() { return laserEnergy; }
+    public void setLaserEnergy(double laserEnergy) { this.laserEnergy = laserEnergy; }
 } 

@@ -7,6 +7,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.DependsOn;
 import org.datacenter.parsedata.manager.DeviceManager;
+import org.datacenter.parsedata.device.photoelectric.service.DeviceControlService;
 /**
  * @author : [dou427]
  * @description : udp相关设备
@@ -16,10 +17,11 @@ import org.datacenter.parsedata.manager.DeviceManager;
 public class UdpConfig {
     private final ApplicationContext applicationContext;
     private final DeviceManager deviceManager;
+    private final DeviceControlService deviceControlService;
 
     @Bean
     @DependsOn("deviceInitializer")
     public UdpReceiver udpReceiver() {
-        return new UdpReceiver(applicationContext, deviceManager);
+        return new UdpReceiver(deviceManager, deviceControlService);
     }
 } 

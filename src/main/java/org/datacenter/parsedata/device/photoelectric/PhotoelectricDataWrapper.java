@@ -68,16 +68,19 @@ public class PhotoelectricDataWrapper {
             measurementNode.put("pitchSpeed", data.getPitchSpeed());
             measurementNode.put("azimuthError", data.getAzimuthError());
             measurementNode.put("pitchError", data.getPitchError());
+            measurementNode.put("laserEnergy", data.getLaserEnergy());
             root.set("measurement", measurementNode);
             
             // 设备状态
             ObjectNode statusNode = objectMapper.createObjectNode();
             statusNode.put("isAutoMode", data.isAutoMode());
-            statusNode.put("servoMode", data.getServoMode());
             statusNode.put("trackingStatus", data.getTrackingStatus());
             statusNode.put("trackingChannel", data.getTrackingChannel());
             statusNode.put("servoPowerStatus", data.isServoPowerStatus());
             statusNode.put("servoReadyStatus", data.isServoReadyStatus());
+            statusNode.put("isCorrelation", data.getIsCorrelation());
+            statusNode.put("isPolarityBlack", data.getIsPolarityBlack());
+            statusNode.put("serverPowerStatus", data.getServerPowerStatus());
             root.set("status", statusNode);
 
             return root;

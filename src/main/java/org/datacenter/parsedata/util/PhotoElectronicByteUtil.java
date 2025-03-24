@@ -104,7 +104,14 @@ public class PhotoElectronicByteUtil {
         // 返回字节数组
         return new byte[]{lowByte,highByte};
     }
-
+    public static String bytesToHexString(byte[] bytes) {
+        if (bytes == null) return "null";
+        StringBuilder hex = new StringBuilder();
+        for (byte b : bytes) {
+            hex.append(String.format("%02X", b));
+        }
+        return hex.toString();
+    }
 
     public static void main(String[] args) {
         System.out.println(bytesToUnsignedShort(new byte[]{80,-120}));

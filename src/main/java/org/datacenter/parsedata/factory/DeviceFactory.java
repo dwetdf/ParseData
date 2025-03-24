@@ -12,7 +12,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.datacenter.parsedata.device.photoelectric.service.VideoStreamService;
 import org.datacenter.parsedata.device.photoelectric.service.DeviceControlService;
 import org.datacenter.parsedata.device.photoelectric.service.DataProcessingService;
-import org.datacenter.parsedata.device.photoelectric.service.DeviceStatusService;
 import org.datacenter.parsedata.device.camera.service.CameraStreamService;
 import org.springframework.beans.factory.annotation.Qualifier;
 /**
@@ -29,8 +28,7 @@ public class DeviceFactory {
     private DeviceControlService deviceControlService;
     @Autowired
     private DataProcessingService dataProcessingService;
-    @Autowired
-    private DeviceStatusService deviceStatusService;
+
     @Autowired
     private CameraStreamService cameraStreamService;
     private final DataForwardStrategy defaultDataForwardStrategy;
@@ -65,7 +63,6 @@ public class DeviceFactory {
                                                         videoStreamService,
                                                         deviceControlService,
                                                         dataProcessingService,
-                                                        deviceStatusService,
                                                         dataForwardStrategy);
             case ELECTRIC_INVESTIGATION -> new ElectricInvestigationDevice(deviceId, deviceName, ipAddress, port,
                     streamUrls[0], streamUrls[1], streamUrls[2], dataForwardStrategy);

@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
+import io.swagger.v3.oas.annotations.Operation;
+import org.datacenter.parsedata.util.RadarAndElectricVo;
 /**
  * @author : [dou427]
  * @description : 光电推流及控制
@@ -24,27 +26,16 @@ public class PhotoelectricController {
         this.deviceManager = deviceManager;
     }
 
-    @GetMapping("/photoelectric1")
+    @GetMapping("/devices")
     public List<DeviceInfo> getPhotoelectricDevices() {
         List<PhotoelectricDevice> devices = deviceManager.getPhotoelectricDevices();
         log.info("Found {} photoelectric devices", devices.size());
-        if (devices.isEmpty()) {
-            log.warn("No photoelectric devices found");
-        }
         return devices.stream()
-                .map(device -> {
-                    log.info("Device: id={}, name={}, status={}",
-                            device.getDeviceId(), device.getDeviceName(), device.getStatus());
-                    return new DeviceInfo(device.getDeviceId(), device.getDeviceName());
-                })
+                .map(device -> new DeviceInfo(device.getDeviceId(), device.getDeviceName()))
                 .collect(Collectors.toList());
     }
 
-
-
-
-    // TODO:设置目标参数
-    // 目标参数设置：目标距离、方位角、俯仰角
+    // 设置目标参数
     @PostMapping("/{deviceId}/target")
     public ResponseEntity<?> setTargetParameters(
             @PathVariable String deviceId,
@@ -57,17 +48,15 @@ public class PhotoelectricController {
                 return ResponseEntity.notFound().build();
             }
             device.setTargetParameters(distance, azimuth, pitch);
-            return ResponseEntity.ok().body("Target parameters set");
-        }
-        catch (Exception e) {
-            log.error("Target parameters set failed: {}", e.getMessage());
-            return ResponseEntity.status(500).body("Parameters set failed: " + e.getMessage());
+            return ResponseEntity.ok().body("Target parameters set successfully");
+        } catch (Exception e) {
+            log.error("Failed to set target parameters: {}", e.getMessage());
+            return ResponseEntity.internalServerError().body("Failed to set parameters");
         }
     }
 
-    // TODO:添加设置修正量
-    // 修正量设置：方位修正量、俯仰修正量
-    @PostMapping("/{deviceId}/correction")
+    // 设置修正量
+    @PostMapping("/{deviceId}/corrections")
     public ResponseEntity<?> setCorrections(
             @PathVariable String deviceId,
             @RequestParam int azimuthCorrection,
@@ -78,17 +67,16 @@ public class PhotoelectricController {
                 return ResponseEntity.notFound().build();
             }
             device.setCorrections(azimuthCorrection, pitchCorrection);
-            return ResponseEntity.ok().body("Correction parameters set");
+            return ResponseEntity.ok().body("Corrections set successfully");
         } catch (Exception e) {
-            log.error("Correction parameters set failed: {}", e.getMessage());
-            return ResponseEntity.status(500).body("Parameters set failed: " + e.getMessage());
+            log.error("Failed to set corrections: {}", e.getMessage());
+            return ResponseEntity.internalServerError().body("Failed to set corrections");
         }
     }
 
-    // TODO:添加设置航向参数
-    // 航向参数设置：航向参数
-    @PostMapping("/{deviceId}/nevigation_parameters")
-    public ResponseEntity<?> setNevigationParameters(
+    // 设置航向参数
+    @PostMapping("/{deviceId}/navigation")
+    public ResponseEntity<?> setNavigationParameters(
             @PathVariable String deviceId,
             @RequestParam int angle,
             @RequestParam int number) {
@@ -98,51 +86,32 @@ public class PhotoelectricController {
                 return ResponseEntity.notFound().build();
             }
             device.setNavigationParameters(angle, number);
-            return ResponseEntity.ok().body("Nevigation parameters set");
+            return ResponseEntity.ok().body("Navigation parameters set successfully");
         } catch (Exception e) {
-            log.error("Nevigation parameters set failed: {}", e.getMessage());
-            return ResponseEntity.status(500).body("Parameters set failed: " + e.getMessage());
+            log.error("Failed to set navigation parameters: {}", e.getMessage());
+            return ResponseEntity.internalServerError().body("Failed to set parameters");
         }
     }
 
-    // 伺服控制：开机/关机
+    // 伺服控制
     @PostMapping("/{deviceId}/servo")
     public ResponseEntity<?> controlServo(
             @PathVariable String deviceId,
-            @RequestParam boolean powerOn) {
+            @RequestParam boolean isOn) {
         try {
             PhotoelectricDevice device = deviceManager.getPhotoelectricDevice(deviceId);
             if (device == null) {
                 return ResponseEntity.notFound().build();
             }
-            device.controlServo(powerOn);   // 调用设备控制方法
-            return ResponseEntity.ok().body("Servo control command sent");
+            device.controlServo(isOn);
+            return ResponseEntity.ok().body("Servo control successful");
         } catch (Exception e) {
-            log.error("Servo control failed: {}", e.getMessage());
-            return ResponseEntity.status(500).body("Control failed: " + e.getMessage());
+            log.error("Failed to control servo: {}", e.getMessage());
+            return ResponseEntity.internalServerError().body("Failed to control servo");
         }
     }
 
-    // TODO：添加火控控制
-    // 火控控制：开火/停火
-    @PostMapping("/{deviceId}/fire-control")
-    public ResponseEntity<?> controlFire(
-            @PathVariable String deviceId,
-            @RequestParam boolean isFireOn) {
-        try {
-            PhotoelectricDevice device = deviceManager.getPhotoelectricDevice(deviceId);
-            if (device == null) {
-                return ResponseEntity.notFound().build();
-            }
-            device.controlFire(isFireOn);
-            return ResponseEntity.ok().body("Fire control command sent");
-        } catch (Exception e) {
-            log.error("Fire control failed: {}", e.getMessage());
-            return ResponseEntity.status(500).body("Control failed: " + e.getMessage());
-        }
-    }
-
-    // 工作方式切换：自动/人工
+    // 工作模式控制
     @PostMapping("/{deviceId}/work-mode")
     public ResponseEntity<?> setWorkMode(
             @PathVariable String deviceId,
@@ -153,147 +122,15 @@ public class PhotoelectricController {
                 return ResponseEntity.notFound().build();
             }
             device.setWorkMode(isAuto);
-            return ResponseEntity.ok().body("Work mode changed");
+            return ResponseEntity.ok().body("Work mode set successfully");
         } catch (Exception e) {
-            log.error("Work mode change failed: {}", e.getMessage());
-            return ResponseEntity.status(500).body("Mode change failed: " + e.getMessage());
-        }
-    }
-
-    // GD指令执行
-    @PostMapping("/{deviceId}/gd-command")
-    public ResponseEntity<?> executeGDCommand(
-            @PathVariable String deviceId,
-            @RequestParam String command) {
-        try {
-            PhotoelectricDevice device = deviceManager.getPhotoelectricDevice(deviceId);
-            if (device == null) {
-                return ResponseEntity.notFound().build();
-            }
-            device.executeGDCommand(command);
-            return ResponseEntity.ok().body("GD command executed");
-        } catch (Exception e) {
-            log.error("GD command failed: {}", e.getMessage());
-            return ResponseEntity.status(500).body("Command failed: " + e.getMessage());
-        }
-    }
-
-    // TODO:添加检查模式控制
-    // 检查模式切换：状态检查/标定检查
-    @PostMapping("/{deviceId}/check-mode")
-    public ResponseEntity<?> setCheckMode(
-            @PathVariable String deviceId,
-            @RequestParam boolean isStatusCheck) {
-        try {
-            PhotoelectricDevice device = deviceManager.getPhotoelectricDevice(deviceId);
-            if (device == null) {
-                return ResponseEntity.notFound().build();
-            }
-            device.setCheckMode(isStatusCheck);
-            return ResponseEntity.ok().body("Check mode changed");
-        } catch (Exception e) {
-            log.error("Check mode change failed: {}", e.getMessage());
-            return ResponseEntity.status(500).body("Mode change failed: " + e.getMessage());
+            log.error("Failed to set work mode: {}", e.getMessage());
+            return ResponseEntity.internalServerError().body("Failed to set work mode");
         }
     }
 
 
-    // TODO:添加工作状态切换
-    // 工作状态切换：战斗/检查
-    @PostMapping("/{deviceId}/work-state")
-    public ResponseEntity<?> setWorkState(
-            @PathVariable String deviceId,
-            @RequestParam boolean isCombat) {
-        try {
-            PhotoelectricDevice device = deviceManager.getPhotoelectricDevice(deviceId);
-            if (device == null) {
-                return ResponseEntity.notFound().build();
-            }
-            device.setWorkState(isCombat);
-            return ResponseEntity.ok().body("Work state changed");
-        } catch (Exception e) {
-            log.error("Work state change failed: {}", e.getMessage());
-            return ResponseEntity.status(500).body("State change failed: " + e.getMessage());
-        }
-    }
-
-    // TODO:添加设置伺服微调模式：不移动，备用X4
-    // 伺服微调模式设置：不移动，备用X4
-    @PostMapping("/{deviceId}/servo-tune")
-    public ResponseEntity<?> setServoAdjustMode(
-            @PathVariable String deviceId,
-            @RequestParam String servoTuneMode) {
-        try {
-            PhotoelectricDevice device = deviceManager.getPhotoelectricDevice(deviceId);
-            if (device == null) {
-                return ResponseEntity.notFound().build();
-            }
-            device.setServoAdjustMode(servoTuneMode);
-            return ResponseEntity.ok().body("Servo tune mode set");
-        } catch (Exception e) {
-            log.error("Servo tune mode set failed: {}", e.getMessage());
-            return ResponseEntity.status(500).body("Mode set failed: " + e.getMessage());
-        }
-    }
-
-    //TODO:添加标定状态检查
-    // 标定状态检查：有效/保存
-    @PostMapping("/{deviceId}/calibration")
-    public ResponseEntity<?> setCalibration(
-            @PathVariable String deviceId,
-            @RequestParam String state) {
-        try {
-            PhotoelectricDevice device = deviceManager.getPhotoelectricDevice(deviceId);
-            if (device == null) {
-                return ResponseEntity.notFound().build();
-            }
-            device.setCalibration(state);
-            return ResponseEntity.ok().body("Calibration state set");
-        } catch (Exception e) {
-            log.error("Calibration state set failed: {}", e.getMessage());
-            return ResponseEntity.status(500).body("Status set failed: " + e.getMessage());
-        }
-    }
-
-    // 跟踪通道切换
-    @PostMapping("/{deviceId}/track-channel")
-    public ResponseEntity<?> switchTrackChannel(
-            @PathVariable String deviceId,
-            @RequestParam boolean isIR) {
-        try {
-            PhotoelectricDevice device = deviceManager.getPhotoelectricDevice(deviceId);
-            if (device == null) {
-                return ResponseEntity.notFound().build();
-            }
-            device.switchTrackChannel(isIR);    // 切换红外可见光通道
-            return ResponseEntity.ok().body("Track channel switched");
-        } catch (Exception e) {
-            log.error("Channel switch failed: {}", e.getMessage());
-            return ResponseEntity.status(500).body("Switch failed: " + e.getMessage());
-        }
-    }
-
-    // TODO:添加跟踪器工作模式控制
-    // 跟踪器工作模式切换：跟踪/待机
-    @PostMapping("/{deviceId}/tracker-working-mode")
-    public ResponseEntity<?> setTrackerWorkingMode(
-            @PathVariable String deviceId,
-            @RequestParam boolean isTracking) {
-        try {
-            PhotoelectricDevice device = deviceManager.getPhotoelectricDevice(deviceId);
-            if (device == null) {
-                return ResponseEntity.notFound().build();
-            }
-            device.setTrackerWorkingMode(isTracking);
-            return ResponseEntity.ok().body("Track mode changed");
-        } catch (Exception e) {
-            log.error("Track mode change failed: {}", e.getMessage());
-            return ResponseEntity.status(500).body("Mode change failed: " + e.getMessage());
-        }
-    }
-
-    // TODO:添加跟踪目标极性选择
-    // 跟踪目标极性选择：白/黑
+    // 红外极性控制
     @PostMapping("/{deviceId}/target-polarity")
     public ResponseEntity<?> setTargetPolarity(
             @PathVariable String deviceId,
@@ -304,242 +141,283 @@ public class PhotoelectricController {
                 return ResponseEntity.notFound().build();
             }
             device.setTargetPolarity(isWhite);
-            return ResponseEntity.ok().body("Target polarity changed");
+            return ResponseEntity.ok().body("Target polarity set successfully");
         } catch (Exception e) {
-            log.error("Target polarity change failed: {}", e.getMessage());
-            return ResponseEntity.status(500).body("Polarity change failed: " + e.getMessage());
+            log.error("Failed to set target polarity: {}", e.getMessage());
+            return ResponseEntity.internalServerError().body("Failed to set polarity");
         }
     }
 
-    // TODO:添加跟踪模式选择
-    // 跟踪模式选择：对空/备用
-    @PostMapping("/{deviceId}/track-mode")
-    public ResponseEntity<?> setTrackMode(
+
+
+    // 红外电源控制
+    @Operation(summary = "红外电源控制")
+    @PostMapping("/{deviceId}/ir-power")
+    public ResponseEntity<?> setIRPower(
             @PathVariable String deviceId,
-            @RequestParam String mode) {
+            @RequestParam int status) {
         try {
             PhotoelectricDevice device = deviceManager.getPhotoelectricDevice(deviceId);
             if (device == null) {
                 return ResponseEntity.notFound().build();
             }
-            device.setTrackMode(mode);
-            return ResponseEntity.ok().body("Track mode changed");
+            boolean isOn = (status == 2);
+            device.setIRPower(isOn);
+            return ResponseEntity.ok().body("IR power set successfully");
         } catch (Exception e) {
-            log.error("Track mode change failed: {}", e.getMessage());
-            return ResponseEntity.status(500).body("Mode change failed: " + e.getMessage());
+            log.error("Failed to set IR power: {}", e.getMessage());
+            return ResponseEntity.internalServerError().body("Failed to set IR power");
         }
     }
 
-    // TODO:添加跟踪算法选择
-    // 跟踪算法选择：质心/相关
-    @PostMapping("/{deviceId}/track-algorithm")
-    public ResponseEntity<?> setTrackAlgorithm(
-            @PathVariable String deviceId,
-            @RequestParam String algorithm) {
-        try {
-            PhotoelectricDevice device = deviceManager.getPhotoelectricDevice(deviceId);
-            if (device == null) {
-                return ResponseEntity.notFound().build();
-            }
-            device.setTrackAlgorithm(algorithm);
-            return ResponseEntity.ok().body("Track algorithm changed");
-        } catch (Exception e) {
-            log.error("Track algorithm change failed: {}", e.getMessage());
-            return ResponseEntity.status(500).body("Algorithm change failed: " + e.getMessage());
-        }
-    }
-
-    // TODO:添加校轴命令
-    // 校轴命令：左移/右移/上移/下移/保存/恢复默认
-    @PostMapping("/{deviceId}/axis-command")
-    public ResponseEntity<?> setAxisCommand(
-            @PathVariable String deviceId,
-            @RequestParam String command) {
-        try {
-            PhotoelectricDevice device = deviceManager.getPhotoelectricDevice(deviceId);
-            if (device == null) {
-                return ResponseEntity.notFound().build();
-            }
-            device.setAxisCommand(command);
-            return ResponseEntity.ok().body("Axis command sent");
-        } catch (Exception e) {
-            log.error("Axis command failed: {}", e.getMessage());
-            return ResponseEntity.status(500).body("Command failed: " + e.getMessage());
-        }
-    }
-
-    // TODO:添加校轴开关
-    // 校轴开关：开/关
-    @PostMapping("/{deviceId}/axis-switch")
-    public ResponseEntity<?> setAxisSwitch(
-            @PathVariable String deviceId,
-            @RequestParam boolean isOn) {
-        try {
-            PhotoelectricDevice device = deviceManager.getPhotoelectricDevice(deviceId);
-            if (device == null) {
-                return ResponseEntity.notFound().build();
-            }
-            device.setAxisSwitch(isOn);
-            return ResponseEntity.ok().body("Axis switch changed");
-        } catch (Exception e) {
-            log.error("Axis switch change failed: {}", e.getMessage());
-            return ResponseEntity.status(500).body("Switch change failed: " + e.getMessage());
-        }
-    }
-
-    // TODO:添加海天线开关
-    // 海天线开关：开/关
-    @PostMapping("/{deviceId}/sky-line-switch")
-    public ResponseEntity<?> setSkyLineSwitch(
-            @PathVariable String deviceId,
-            @RequestParam boolean isOn) {
-        try {
-            PhotoelectricDevice device = deviceManager.getPhotoelectricDevice(deviceId);
-            if (device == null) {
-                return ResponseEntity.notFound().build();
-            }
-            device.setSkyLineSwitch(isOn);
-            return ResponseEntity.ok().body("Sky line switch changed");
-        } catch (Exception e) {
-            log.error("Sky line switch change failed: {}", e.getMessage());
-            return ResponseEntity.status(500).body("Switch change failed: " + e.getMessage());
-        }
-    }
-
-    // TODO:添加跟踪器字符显示
-    // 跟踪器字符显示：全显示/全消隐
-    @PostMapping("/{deviceId}/display-mode")
-    public ResponseEntity<?> setDisplayMode(
-            @PathVariable String deviceId,
-            @RequestParam String displayMode) {
-        try {
-            PhotoelectricDevice device = deviceManager.getPhotoelectricDevice(deviceId);
-            if (device == null) {
-                return ResponseEntity.notFound().build();
-            }
-            device.setDisplayMode(displayMode);
-            return ResponseEntity.ok().body("Display changed");
-        } catch (Exception e) {
-            log.error("Display change failed: {}", e.getMessage());
-            return ResponseEntity.status(500).body("Change failed: " + e.getMessage());
-        }
-    }
-
-    // TODO:添加设置十字线控制
-    // 设置十字线控制
-    @PostMapping("/{deviceId}/cross-hair-position")
-    public ResponseEntity<?> setCrossHairPosition(
-            @PathVariable String deviceId,
-            @RequestParam boolean isAzimuth,
-            @RequestParam boolean isIncrease) {
-        try {
-            PhotoelectricDevice device = deviceManager.getPhotoelectricDevice(deviceId);
-            if (device == null) {
-                return ResponseEntity.notFound().build();
-            }
-            device.setCrossHairPosition(isAzimuth, isIncrease);
-            return ResponseEntity.ok().body("Cross hair position changed");
-        } catch (Exception e) {
-            log.error("Cross hair position change failed: {}", e.getMessage());
-            return ResponseEntity.status(500).body("Position change failed: " + e.getMessage());
-        }
-    }
-
-    // TODO:添加视场切换（待定）
-    // 视场切换：
-    @PostMapping("/{deviceId}/field-of-view")
-    public ResponseEntity<?> setFieldOfView(
-            @PathVariable String deviceId,
-            @RequestParam String fieldOfView) {
-        try {
-            PhotoelectricDevice device = deviceManager.getPhotoelectricDevice(deviceId);
-            if (device == null) {
-                return ResponseEntity.notFound().build();
-            }
-            device.switchFieldOfView(fieldOfView);
-            return ResponseEntity.ok().body("Field of view changed");
-        }
-        catch (Exception e) {
-            log.error("Field of view change failed: {}", e.getMessage());
-            return ResponseEntity.status(500).body("Change failed: " + e.getMessage());
-        }
-    }
-
-
-    // TODO:添加设置激光加电状态
-    // 设置激光加电状态：
-    @PostMapping("/{deviceId}/laser/laser-power")
+    // 激光电源控制
+    @Operation(summary = "激光电源控制")
+    @PostMapping("/{deviceId}/laser-power/{state}")
     public ResponseEntity<?> setLaserPower(
             @PathVariable String deviceId,
-            @RequestParam boolean isOn) {
+            @PathVariable String state) {
         try {
             PhotoelectricDevice device = deviceManager.getPhotoelectricDevice(deviceId);
             if (device == null) {
                 return ResponseEntity.notFound().build();
             }
+            boolean isOn = "on".equalsIgnoreCase(state);
             device.setLaserPower(isOn);
-            return ResponseEntity.ok().body("Laser power changed");
+            return ResponseEntity.ok().body("Laser power set successfully");
         } catch (Exception e) {
-            log.error("Laser power change failed: {}", e.getMessage());
-            return ResponseEntity.status(500).body("Change failed: " + e.getMessage());
+            log.error("Failed to set laser power: {}", e.getMessage());
+            return ResponseEntity.internalServerError().body("Failed to set laser power");
         }
     }
 
-    // TODO:添加设置激光先导距离有效性
-    // 设置激光先导距离有效性：
-    @PostMapping("/{deviceId}/laser/laser-guide")
-    public ResponseEntity<?> setLaserGuide(
+    // 激光能量设定
+    @Operation(summary = "激光能量设定")
+    @PostMapping("/{deviceId}/laser-energy")
+    public ResponseEntity<?> setLaserEnergy(
             @PathVariable String deviceId,
-            @RequestParam boolean isValid) {
+            @RequestParam int type) {
+        try {
+            if (type < 1 || type > 3) {
+                return ResponseEntity.badRequest().body("Invalid laser energy type");
+            }
+            PhotoelectricDevice device = deviceManager.getPhotoelectricDevice(deviceId);
+            if (device == null) {
+                return ResponseEntity.notFound().build();
+            }
+            device.setLaserEnergy(type);
+            return ResponseEntity.ok().body("Laser energy set successfully");
+        } catch (Exception e) {
+            log.error("Failed to set laser energy: {}", e.getMessage());
+            return ResponseEntity.internalServerError().body("Failed to set laser energy");
+        }
+    }
+
+
+
+ 
+
+    // 激光发射/停止
+    @PostMapping("/{deviceId}/laser")
+    public ResponseEntity<?> launchOrStop(
+            @PathVariable String deviceId,
+            @RequestParam boolean isLaunch) {
+        log.info("Received laser launch control request: deviceId={}, isLaunch={}", deviceId, isLaunch);
+        try {
+            PhotoelectricDevice device = deviceManager.getPhotoelectricDevice(deviceId);
+            if (device == null) {
+                log.warn("Device not found: {}", deviceId);
+                return ResponseEntity.notFound().build();
+            }
+            device.launchOrStop(isLaunch);
+            log.info("Laser launch control successful for device: {}", deviceId);
+            return ResponseEntity.ok().body("Laser launch control successful");
+        } catch (Exception e) {
+            log.error("Failed to control laser launch for device {}: {}", deviceId, e.getMessage());
+            return ResponseEntity.internalServerError().body("Failed to control laser");
+        }
+    }
+
+    // 归零控制
+    @PostMapping("/{deviceId}/zero")
+    public ResponseEntity<?> setZeroPosition(@PathVariable String deviceId) {
         try {
             PhotoelectricDevice device = deviceManager.getPhotoelectricDevice(deviceId);
             if (device == null) {
                 return ResponseEntity.notFound().build();
             }
-            device.setLaserGuide(isValid);
-            return ResponseEntity.ok().body("Laser guide changed");
-        }
-        catch (Exception e) {
-            log.error("Laser guide change failed: {}", e.getMessage());
-            return ResponseEntity.status(500).body("Change failed: " + e.getMessage());
+            device.setZeroPosition();
+            return ResponseEntity.ok().body("Zero position set successfully");
+        } catch (Exception e) {
+            log.error("Failed to set zero position: {}", e.getMessage());
+            return ResponseEntity.internalServerError().body("Failed to set zero position");
         }
     }
 
-    // TODO:添加设置激光能量
-    // 设置激光能量：
-    @PostMapping("/{deviceId}/laser/laser-energy-mode")
-    public ResponseEntity<?> setLaserEnergyMode(
+    // 跟踪控制
+    @Operation(summary = "跟踪控制")
+    @PostMapping("/{deviceId}/tracking")
+    public ResponseEntity<?> setTrackingMode(
             @PathVariable String deviceId,
-            @RequestParam String energyMode) {
+            @RequestParam boolean isTracking) {
         try {
             PhotoelectricDevice device = deviceManager.getPhotoelectricDevice(deviceId);
             if (device == null) {
                 return ResponseEntity.notFound().build();
             }
-            device.setLaserEnergy(energyMode);
-            return ResponseEntity.ok().body("Laser energy mode changed");
+            device.setTrackingMode(isTracking);
+            return ResponseEntity.ok().body("Tracking mode set successfully");
         } catch (Exception e) {
-            log.error("Laser energy mode change failed: {}", e.getMessage());
-            return ResponseEntity.status(500).body("Change failed: " + e.getMessage());
+            log.error("Failed to set tracking mode: {}", e.getMessage());
+            return ResponseEntity.internalServerError().body("Failed to set tracking mode");
         }
     }
 
-    // TODO:添加设置激光测距状态
-    // 设置激光测距状态：
-    @PostMapping("/{deviceId}/laser/laser-distance-mode")
-    public ResponseEntity<?> setLaserDistanceMode(
+    // 捕获/待机控制
+    @Operation(summary = "捕获/待机控制")
+    @PostMapping("/{deviceId}/capture")
+    public ResponseEntity<?> setCaptureMode(
             @PathVariable String deviceId,
-            @RequestParam boolean isStart) {
+            @RequestParam boolean isCapture) {
         try {
             PhotoelectricDevice device = deviceManager.getPhotoelectricDevice(deviceId);
             if (device == null) {
                 return ResponseEntity.notFound().build();
             }
-            device.setLaserControl(isStart);
-            return ResponseEntity.ok().body("Laser distance mode changed");
+            device.setCaptureMode(isCapture);
+            return ResponseEntity.ok().body("Capture mode set successfully");
         } catch (Exception e) {
-            log.error("Laser distance mode change failed: {}", e.getMessage());
-            return ResponseEntity.status(500).body("Change failed: " + e.getMessage());
+            log.error("Failed to set capture mode: {}", e.getMessage());
+            return ResponseEntity.internalServerError().body("Failed to set capture mode");
+        }
+    }
+
+    // 雷达/电侦引导控制
+    @Operation(summary = "雷达/电侦引导控制")
+    @PostMapping("/{deviceId}/guidance")
+    public ResponseEntity<?> setGuidanceMode(
+            @PathVariable String deviceId,
+            @RequestBody RadarAndElectricVo radarAndElectricVo) {
+        try {
+            PhotoelectricDevice device = deviceManager.getPhotoelectricDevice(deviceId);
+            if (device == null) {
+                return ResponseEntity.notFound().build();
+            }
+            device.setGuidanceMode(
+                radarAndElectricVo.getTargetDistance(),
+                radarAndElectricVo.getTargetAzimuth(),
+                radarAndElectricVo.getTargetElevation(),
+                radarAndElectricVo.getType()
+            );
+            return ResponseEntity.ok().body("Guidance mode set successfully");
+        } catch (IllegalStateException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        } catch (Exception e) {
+            log.error("Failed to set guidance mode: {}", e.getMessage());
+            return ResponseEntity.internalServerError().body("Failed to set guidance mode");
+        }
+    }
+
+    // 取消雷达/电侦引导控制
+    @Operation(summary = "取消雷达/电侦引导")
+    @PostMapping("/{deviceId}/guidance/cancel")
+    public ResponseEntity<?> cancelGuidanceMode(@PathVariable String deviceId) {
+        try {
+            PhotoelectricDevice device = deviceManager.getPhotoelectricDevice(deviceId);
+            if (device == null) {
+                return ResponseEntity.notFound().build();
+            }
+            device.cancelGuidanceMode();
+            return ResponseEntity.ok().body("Guidance mode cancelled successfully");
+        } catch (Exception e) {
+            log.error("Failed to cancel guidance mode: {}", e.getMessage());
+            return ResponseEntity.internalServerError().body("Failed to cancel guidance mode");
+        }
+    }
+
+    // 操纵控制
+    @Operation(summary = "操纵控制")
+    @PostMapping("/{deviceId}/manipulate")
+    public ResponseEntity<?> manipulate(
+            @PathVariable String deviceId,
+            @RequestParam int type,
+            @RequestParam(name = "longPressStatus") int longPressStatus) {
+        try {
+            if (type < 1 || type > 4) {
+                return ResponseEntity.badRequest().body("Invalid manipulation type");
+            }
+            
+            PhotoelectricDevice device = deviceManager.getPhotoelectricDevice(deviceId);
+            if (device == null) {
+                return ResponseEntity.notFound().build();
+            }
+            
+            boolean isLongPress = (longPressStatus == 2);
+            device.manipulate(type, isLongPress);
+            
+            return ResponseEntity.ok().body("Manipulation set successfully");
+        } catch (Exception e) {
+            log.error("Failed to set manipulation: {}", e.getMessage());
+            return ResponseEntity.internalServerError().body("Failed to set manipulation");
+        }
+    }
+
+
+
+
+    @Operation(summary = "通道控制")
+    @PostMapping("/{deviceId}/channel/{type}")
+    public ResponseEntity<?> setChannel(
+            @PathVariable String deviceId,
+            @PathVariable String type) {
+        try {
+            PhotoelectricDevice device = deviceManager.getPhotoelectricDevice(deviceId);
+            if (device == null) {
+                return ResponseEntity.notFound().build();
+            }
+            boolean isTV = "tv".equalsIgnoreCase(type);
+            device.setChannel(isTV);
+            return ResponseEntity.ok().body("Channel set successfully");
+        } catch (Exception e) {
+            log.error("Failed to set channel: {}", e.getMessage());
+            return ResponseEntity.internalServerError().body("Failed to set channel");
+        }
+    }
+
+    @Operation(summary = "目标极性控制")
+    @PostMapping("/{deviceId}/target-polarity/{type}")
+    public ResponseEntity<?> setTargetPolarity(
+            @PathVariable String deviceId,
+            @PathVariable String type) {
+        try {
+            PhotoelectricDevice device = deviceManager.getPhotoelectricDevice(deviceId);
+            if (device == null) {
+                return ResponseEntity.notFound().build();
+            }
+            boolean isBlack = "black".equalsIgnoreCase(type);
+            device.setTargetPolarity(isBlack);
+            return ResponseEntity.ok().body("Target polarity set successfully");
+        } catch (Exception e) {
+            log.error("Failed to set target polarity: {}", e.getMessage());
+            return ResponseEntity.internalServerError().body("Failed to set target polarity");
+        }
+    }
+
+    @Operation(summary = "红外极性控制")
+    @PostMapping("/{deviceId}/ir-polarity/{type}")
+    public ResponseEntity<?> setIRPolarity(
+            @PathVariable String deviceId,
+            @PathVariable String type) {
+        try {
+            PhotoelectricDevice device = deviceManager.getPhotoelectricDevice(deviceId);
+            if (device == null) {
+                return ResponseEntity.notFound().build();
+            }
+            boolean isWhite = "white".equalsIgnoreCase(type);
+            device.setIRPolarity(isWhite);
+            return ResponseEntity.ok().body("IR polarity set successfully");
+        } catch (Exception e) {
+            log.error("Failed to set IR polarity: {}", e.getMessage());
+            return ResponseEntity.internalServerError().body("Failed to set IR polarity");
         }
     }
 

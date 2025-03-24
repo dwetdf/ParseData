@@ -246,20 +246,74 @@ public class ElectricInvestigationDevice extends AbstractDevice {
                 JsonNode jsonNode = objectMapper.readTree(result);
                 if (jsonNode.has("success") && jsonNode.get("success").asBoolean()) {
                     ArrayNode array = (ArrayNode) jsonNode.get("data");
-                    // 处理 attackStatus
-                    for (JsonNode node : array) {
-                        if (node.has("attackStatus")) {
-                            ((ObjectNode) node).put("attackAuto", 
-                                node.get("attackStatus").asInt() == 0 ? 1 : 0);
+                    if (array != null) {
+                        // 处理每个设备节点，确保包含必要的字段
+                        for (int i = 0; i < array.size(); i++) {
+                            ObjectNode device = (ObjectNode) array.get(i);
+                            
+                            // 添加或转换必要的字段
+                            device.put("deviceId", device.has("id") ? 
+                                device.get("id").asText() : device.get("realID").asText());
+                            device.put("deviceName", device.has("name") ? 
+                                device.get("name").asText() : "Device " + device.get("id").asText());
+                            
+                            // 处理 attackStatus 和 attackAuto
+                            if (device.has("attackStatus")) {
+                                int attackStatus = device.get("attackStatus").asInt();
+                                device.put("attackAuto", device.has("attackAuto") ? 
+                                    device.get("attackAuto").asInt() : (attackStatus == 0 ? 1 : 0));
+                            }
+                            
+                            // 添加设备状态
+                            if (device.has("status")) {
+                                String statusText;
+                                switch (device.get("status").asInt()) {
+                                    case 0:
+                                        statusText = "offline";
+                                        break;
+                                    case 1:
+                                        statusText = "detecting";
+                                        break;
+                                    case 2:
+                                        statusText = "defending";
+                                        break;
+                                    default:
+                                        statusText = "unknown";
+                                }
+                                device.put("statusText", statusText);
+                            }
+                            
+                            // 添加位置信息
+                            if (device.has("lon") && device.has("lat")) {
+                                device.put("longitude", device.get("lon").asDouble());
+                                device.put("latitude", device.get("lat").asDouble());
+                            }
+                            
+                            // 添加设备类型
+                            device.put("type", "ELECTRIC_INVESTIGATION");
+                            
+                            // 处理状态信息
+                            if (device.has("statusInfo")) {
+                                JsonNode statusInfo = device.get("statusInfo");
+                                if (statusInfo.has("systemVersion")) {
+                                    device.put("version", statusInfo.get("systemVersion").asText());
+                                }
+                                if (statusInfo.has("detectingFrequencies")) {
+                                    device.put("frequencies", statusInfo.get("detectingFrequencies").asText());
+                                }
+                            }
                         }
+                        return ResponseDTO.ok(array);
                     }
-                    return ResponseDTO.ok(array);
                 }
+                return ResponseDTO.error(SystemErrorCode.SYSTEM_ERROR, 
+                    jsonNode.has("message") ? jsonNode.get("message").asText() : "获取设备列表失败");
             }
+            return ResponseDTO.error(SystemErrorCode.SYSTEM_ERROR, "获取设备列表失败：响应为空");
         } catch (Exception e) {
             log.error("Error getting device list: {}", e.getMessage(), e);
+            return ResponseDTO.error(SystemErrorCode.SYSTEM_ERROR, "获取设备列表异常: " + e.getMessage());
         }
-        return ResponseDTO.error(SystemErrorCode.SYSTEM_ERROR, "未获取到设备信息");
     }
 
     public ResponseDTO setDefenseConfig(int defenseDuration, int defenseDelay) {

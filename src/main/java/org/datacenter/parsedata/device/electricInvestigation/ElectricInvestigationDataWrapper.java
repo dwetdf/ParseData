@@ -13,15 +13,16 @@ public class ElectricInvestigationDataWrapper {
     public static ObjectNode wrapUavData(JsonNode data) {
         try {
             ObjectNode root = objectMapper.createObjectNode();
-            root.put("type", "ELECTRIC_UAV");  // 添加类型标识
+            root.put("type", "ELECTRIC_UAV");
+            root.put("UAVtype", data.path("type").asText());  // 添加类型标识
             root.put("deviceId", data.path("id").asText());
             root.put("timestamp", LocalDateTime.now().toString());
             
             // 基本信息
             root.put("name", data.path("name").asText());
             root.put("lat", data.path("lat").asText());
-            root.put("lng", data.path("lng").asText());
-            root.put("altitude", data.path("altitude").asDouble());
+            root.put("lon", data.path("lon").asText());
+            root.put("altitude", data.path("alt").asDouble());
             root.put("speed", data.path("speed").asText());
             root.put("azimuth", data.path("azimuth").asDouble());
             root.put("distance", data.path("distance").asDouble());

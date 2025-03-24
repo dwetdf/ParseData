@@ -3,12 +3,15 @@ package org.datacenter.parsedata.device.photoelectric.service;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.datacenter.parsedata.udp.UdpData;
-
+import org.datacenter.parsedata.config.BaseCache;
+import org.datacenter.parsedata.device.photoelectric.message.ControlToGd;
+import org.datacenter.parsedata.device.photoelectric.message.GdToControl;
+import org.datacenter.parsedata.device.photoelectric.controlword.*;
+import static org.datacenter.parsedata.util.PhotoElectronicByteUtil.*;
 import java.net.DatagramSocket;
 import java.net.DatagramPacket;
 import java.net.InetAddress;
-import org.datacenter.parsedata.device.photoelectric.command.CommandBuilder;
-import org.datacenter.parsedata.device.photoelectric.controlword.*;
+import java.util.Arrays;
 
 /**
  * @author : [dou427]
@@ -24,8 +27,11 @@ public class DeviceControlService {
         this.dataProcessingService = dataProcessingService;
     }
 
+
+
+
     // 发送控制命令的通用方法
-    private void sendCommand(String deviceId, String ipAddress, int port, byte[] commandData) {
+    public void sendCommand(String deviceId, String ipAddress, int port, byte[] commandData) {
         try (DatagramSocket socket = new DatagramSocket()) {
             // 打印命令数据和目标设备信息
             StringBuilder hexString = new StringBuilder();
@@ -53,12 +59,13 @@ public class DeviceControlService {
             socket.send(packet);
             log.debug("Command sent successfully");
 
-            // 模拟设备响应，触发状态更新
+//            // 更新接收消息体
+//            BaseCache.receiveMessage = commandData;
+
+            // 通过DataProcessingService更新设备状态
             UdpData mockResponse = new UdpData();
             mockResponse.setDeviceId(deviceId);
             mockResponse.setData(commandData);
-
-            // 通过DataProcessingService更新设备状态
             dataProcessingService.handleData(mockResponse, deviceId);
 
         } catch (Exception e) {
@@ -76,446 +83,855 @@ public class DeviceControlService {
         return ++sequenceNumber;
     }
 
-    // TODO：添加设置目标参数的方法：距离，方位角，俯仰角
-    //设置目标参数：目标距离，方位角，俯仰角
-    public void setTargetParameters(String deviceId, String ipAddress, int port, int distance, int azimuth, int pitch) {
-        CommandBuilder builder = new CommandBuilder();
-        byte[] commandData = builder
-                .setSequence(getNextSequence())
-                .setTargetParameters(distance, azimuth, pitch)
-                .build();
-        sendCommand(deviceId, ipAddress, port, commandData);
-        log.info("Target parameters set command sent: deviceId={}, distance={}, azimuth={}, pitch={}", deviceId, distance, azimuth, pitch);
+    // 设置目标参数：目标距离，方位角，俯仰角
+    public void setTargetParameters(String deviceId, String ipAddress, int port, int distance, double azimuth, double pitch) {
+        try {
+            BaseCache.sendContent.setTargetDistance(distance);
+            BaseCache.sendContent.setTargetAzimuth(azimuth);
+            BaseCache.sendContent.setTargetElevation(pitch);
+            BaseCache.sendContent.setCheckSumAndRewriteContol();
+            
+            sendCommand(deviceId, ipAddress, port, BaseCache.sendContent.getMessage());
+            log.info("Target parameters set: deviceId={}, distance={}, azimuth={}, pitch={}", 
+                deviceId, distance, azimuth, pitch);
+            
+            // 打印发送内容
+            logSendContent("setTargetParameters");
+        } catch (Exception e) {
+            log.error("Failed to set target parameters: {}", e.getMessage());
+            throw new RuntimeException("Target parameters setting failed", e);
+        }
     }
 
-    // TODO:添加设置修正量的方法：标定方位修正量，标定俯仰修正量
     // 设置修正量：标定方位修正量，标定俯仰修正量
-    public void setCorrections(String deviceId, String ipAddress, int port, int azimuthCorrection, int pitchCorrection) {
-        CommandBuilder builder = new CommandBuilder();
-        byte[] commandData = builder
-                .setSequence(getNextSequence())
-                .setCorrections(azimuthCorrection, pitchCorrection)
-                .build();
-        sendCommand(deviceId, ipAddress, port, commandData);
+    public void setCorrections(String deviceId, String ipAddress, int port, double azimuthCorrection, double pitchCorrection) {
+        try {
+            log.info("Input values - azimuth: {}, pitch: {}", azimuthCorrection, pitchCorrection);
+            
+            // 检查 BaseCache.sendContent 是否为空
+            if (BaseCache.sendContent == null) {
+                log.warn("BaseCache.sendContent is null, initializing new ControlToGd");
+                BaseCache.sendContent = new ControlToGd();
+            }
+            
+            // 1. 设置方位修正
+            double originalAzimuth = BaseCache.sendContent.getAzimuthCorrection();
+            BaseCache.sendContent.setAzimuthCorrection(azimuthCorrection);
+            double newAzimuth = BaseCache.sendContent.getAzimuthCorrection();
+            log.info("Azimuth correction changed from {} to {}", 
+                originalAzimuth, newAzimuth);
+            
+            // 2. 设置俯仰修正
+            double originalPitch = BaseCache.sendContent.getElevationCorrection();
+            BaseCache.sendContent.setElevationCorrection(pitchCorrection);
+            double newPitch = BaseCache.sendContent.getElevationCorrection();
+            log.info("Pitch correction changed from {} to {}", 
+                originalPitch, newPitch);
+            
+            // 3. 更新消息和校验和
+            BaseCache.sendContent.setCheckSumAndRewriteContol();
+            
+            // 4. 获取并检查最终消息
+            byte[] message = BaseCache.sendContent.getMessage();
+            log.info(  "Final message azimuth bytes at 36-37: [{}, {}]", 
+                String.format("%02X", message[36]), String.format("%02X", message[37]));
+            log.info("Final message pitch bytes at 38-39: [{}, {}]", 
+                String.format("%02X", message[38]), String.format("%02X", message[39]));
+            
+            sendCommand(deviceId, ipAddress, port, message);
+            
+            log.info("Corrections set: deviceId={}, azimuthCorrection={}, pitchCorrection={}", 
+                deviceId, azimuthCorrection, pitchCorrection);
+            logSendContent("setCorrections");
+        } catch (Exception e) {
+            log.error("Failed to set corrections: {}", e.getMessage(), e);
+            throw new RuntimeException("Corrections setting failed", e);
+        }
     }
-
-    // TODO:添加设置航向参数的方法：航向参数
-    // 设置航向参数：航向参数
-    public void setNavigationParameters(String deviceId, String ipAddress, int port, int angle,int number) {
-        CommandBuilder builder = new CommandBuilder();
-        byte[] commandData = builder
-                .setSequence(getNextSequence())
-                .setNavigationParameters(angle, number)
-                .build();
-        sendCommand(deviceId, ipAddress, port, commandData);
+     // 设置航向参数
+     public void setNavigationParameters(String deviceId, String ipAddress, int port, double angle, int number) {
+        try {
+            log.debug("Setting navigation parameters - angle: {}, number: {}", angle, number);
+            
+            if (BaseCache.sendContent == null) {
+                log.warn("BaseCache.sendContent is null, initializing new ControlToGd");
+                BaseCache.sendContent = new ControlToGd();
+            }
+            
+            // 设置航向角（使用 double）
+            BaseCache.sendContent.setHeadingAngle(angle);
+            BaseCache.sendContent.setRouteNumber(number);
+            BaseCache.sendContent.setCheckSumAndRewriteContol();
+            
+            byte[] message = BaseCache.sendContent.getMessage();
+            log.debug("Final message heading angle bytes: [{}, {}]", 
+                String.format("%02X", message[40]), String.format("%02X", message[41]));
+            
+            sendCommand(deviceId, ipAddress, port, message);
+            log.info("Navigation parameters set: deviceId={}, angle={}, number={}", 
+                deviceId, angle, number);
+            logSendContent("setNavigationParameters");
+        } catch (Exception e) {
+            log.error("Failed to set navigation parameters: {}", e.getMessage(), e);
+            throw new RuntimeException("Navigation parameters setting failed", e);
+        }
     }
-
     // 控制接口方法：伺服开机/关机
     public void controlServo(String deviceId, String ipAddress, int port, boolean isOn) {
-        CommandBuilder builder = new CommandBuilder();
-        byte[] commandData = builder
-                .setSequence(getNextSequence())
-                .setServoControl(isOn)
-                .build();
-        sendCommand(deviceId, ipAddress, port, commandData);
-        log.info("Servo control command sent: deviceId={}, isOn={}", deviceId, isOn);
-    }
+        try {
+            // 获取缓存的控制字1
+            byte[] controlWord1 = BaseCache.sendContent.getControlWord1();
+            int currentValue = bytesToUnsignedShort(controlWord1);
 
-    // 跟踪通道切换：红外/电视
-    public void switchTrackChannel(String deviceId, String ipAddress, int port, boolean isIR) {
-        CommandBuilder builder = new CommandBuilder();
-        byte[] commandData = builder
-                .setSequence(getNextSequence())
-                .setTrackChannel(isIR)
-                .build();
-        sendCommand(deviceId, ipAddress, port, commandData);
-        log.info("Track channel switch command sent: deviceId={}, isIR={}", deviceId, isIR);
-    }
+            // 修改伺服控制位（最高位）
+            int newValue = isOn
+                    ? (currentValue | 0x8000)  // 设置最高位为1
+                    : (currentValue & 0x7fff); // 清除最高位
 
-    // 工作模式控制：切换自动/人工
-    public void setWorkMode(String deviceId, String ipAddress, int port, boolean isAuto) {
-        CommandBuilder builder = new CommandBuilder();
-        byte[] commandData = builder
-                .setSequence(getNextSequence())
-                .setWorkMode(isAuto)
-                .build();
-        sendCommand(deviceId, ipAddress, port, commandData);
-        log.info("Work mode set command sent: deviceId={}, isAuto={}", deviceId, isAuto);
-    }
+            // 更新控制字1
+            BaseCache.sendContent.setControlWord1(intToBytes(newValue));
+            // 重新计算校验和
+            BaseCache.sendContent.setCheckSumAndRewriteContol();
 
-    // TODO：添加GD指令：停托架，停大地，目指A，目指B，航路，稳瞄
-    // 执行GD命令：
-    public void executeGDCommand(String deviceId, String ipAddress, int port, String command) {
-        short gdCommand;
-        switch (command) {
-            case "停托架":
-                gdCommand = ControlWord1.GD_CMD_STOP_BAY;
-                break;
-            case "停大地":
-                gdCommand = ControlWord1.GD_CMD_STOP_GROUND;
-                break;
-            case "归零":
-                gdCommand = ControlWord1.GD_CMD_RETURN;
-                break;
-            case "目指A":
-                gdCommand = ControlWord1.GD_CMD_TARGET_A;
-                break;
-            case "目指B":
-                gdCommand = ControlWord1.GD_CMD_TARGET_B;
-                break;
-            case "跟踪":
-                gdCommand = ControlWord1.GD_CMD_TRACK;
-                break;
-            case "航路":
-                gdCommand = ControlWord1.GD_CMD_NAVIGATION;
-                break;
-            case "稳瞄":
-                gdCommand = ControlWord1.GD_CMD_STABLE;
-                break;
-            default:
-                log.warn("Invalid GD command: {}", command);
-                gdCommand = ControlWord1.GD_CMD_INVALID;
-                return;
+            // 发送命令
+            sendCommand(deviceId, ipAddress, port, BaseCache.sendContent.getMessage());
+            log.info("Servo control command sent: deviceId={}, isOn={}", deviceId, isOn);
+            
+            // 打印发送内容
+            logSendContent("controlServo");
+        } catch (Exception e) {
+            log.error("Failed to control servo: {}", e.getMessage());
+            throw new RuntimeException("Servo control failed", e);
         }
-        CommandBuilder builder = new CommandBuilder();
-        byte[] commandData = builder
-                .setSequence(getNextSequence())
-                .setGDCommand(gdCommand)
-                .build();
-        sendCommand(deviceId, ipAddress, port, commandData);
-        log.info("GD command sent: deviceId={}, command={}", deviceId, command);
     }
-
-
-    // TODO：添加火控指令：开火/停火。具体方法参考ConmmandBuilder中火控的方法。
-    // 火控控制：开火/停火
-    public void controlFire(String deviceId, String ipAddress, int port, boolean isFireOn) {
-        CommandBuilder builder = new CommandBuilder();
-        byte[] commandData = builder
-                .setSequence(getNextSequence())
-                .setFireControl(isFireOn)
-                .build();
-        sendCommand(deviceId, ipAddress, port, commandData);
-        log.info("Fire control command sent: deviceId={}, isFireOn={}", deviceId, isFireOn);
-    }
-
-    // TODO：添加检查模式指令：状态检查/标定检查。具体方法参考ConmmandBuilder中检查模式的方法。
-    // 检查模式控制：状态检查/标定检查
-    public void setCheckMode(String deviceId, String ipAddress, int port, boolean isStatusCheck) {
-        CommandBuilder builder = new CommandBuilder();
-        byte[] commandData = builder
-                .setSequence(getNextSequence())
-                .setCheckMode(isStatusCheck)
-                .build();
-        sendCommand(deviceId, ipAddress, port, commandData);
-        log.info("Check mode set command sent: deviceId={}, isStatusCheck={}", deviceId, isStatusCheck);
-    }
-
-    //TODO:添加工作状态切换
-    // 工作状态切换
-    public void setWorkState(String deviceId, String ipAddress, int port, boolean isCombat) {
-        CommandBuilder builder = new CommandBuilder();
-        byte[] commandData = builder
-                .setSequence(getNextSequence())
-                .setWorkState(isCombat)
-                .build();
-        sendCommand(deviceId, ipAddress, port, commandData);
-        log.info("Work state set command sent: deviceId={}, isCombat={}", deviceId, isCombat);
-    }
-
-    // TODO:添加伺服微调模式切换
-    // 伺服微调模式切换
-    public void setServoAdjustMode(String deviceId, String ipAddress, int port, String mode) {
-        short servoMode;
-        switch (mode) {
-            case "不移动":
-                servoMode = ControlWord2.SERVO_ADJUST_NONE;
-                break;
-            case "备用1":
-                servoMode = ControlWord2.SERVO_ADJUST_MODE1;
-                break;
-            case "备用2":
-                servoMode = ControlWord2.SERVO_ADJUST_MODE2;
-                break;
-            case "备用3":
-                servoMode = ControlWord2.SERVO_ADJUST_MODE3;
-                break;
-            case "备用4":
-                servoMode = ControlWord2.SERVO_ADJUST_MODE4;
-                break;
-            default:
-                throw new IllegalStateException("Unexpected value: " + mode);
+    // 工作类型控制：手动/自动
+    public void setWorkType(String deviceId, String ipAddress, int port, boolean isAuto) {
+        try {
+            byte[] controlWord1 = BaseCache.sendContent.getControlWord1();
+            int currentValue = bytesToUnsignedShort(controlWord1);
+            
+            // 修改工作类型位
+            int newValue = isAuto 
+                ? (currentValue | 0x4000)  // 设置自动模式
+                : (currentValue & 0xBFFF); // 设置手动模式
+            
+            BaseCache.sendContent.setControlWord1(intToBytes(newValue));
+            BaseCache.sendContent.setCheckSumAndRewriteContol();
+            
+            sendCommand(deviceId, ipAddress, port, BaseCache.sendContent.getMessage());
+            log.info("Work type set: deviceId={}, isAuto={}", deviceId, isAuto);
+            
+            // 打印发送内容
+            logSendContent("setWorkType");
+        } catch (Exception e) {
+            log.error("Failed to set work type: {}", e.getMessage());
+            throw new RuntimeException("Work type setting failed", e);
         }
-        CommandBuilder builder = new CommandBuilder();
-        byte[] commandData = builder
-                .setSequence(getNextSequence())
-                .setServoAdjustMode(servoMode)
-                .build();
-        sendCommand(deviceId, ipAddress, port, commandData);
-        log.info("Servo Mode command sent: deviceId={}, command={}", deviceId, servoMode);
     }
 
-    // TODO:添加标定状态检查：有效/保存
-    // 标定状态检查：有效/保存
-    public void setCalibration(String deviceId, String ipAddress, int port, String state) {
-        short calibrationState;
-        switch (state) {
-            case "标定有效":
-                calibrationState = ControlWord2.CALIBRATION_VALID;
-                break;
-            case "标定保存":
-                calibrationState = ControlWord2.CALIBRATION_SAVED;
-                break;
-            default:
-                throw new IllegalStateException("Unexpected value: " + state);
+    // 火控控制
+    public void setFireControl(String deviceId, String ipAddress, int port, String fireCommand) {
+        try {
+            byte[] controlWord1 = BaseCache.sendContent.getControlWord1();
+            int currentValue = bytesToUnsignedShort(controlWord1);
+            
+            switch (fireCommand) {
+                case "开火" -> currentValue |= 0x1000;
+                case "停火" -> currentValue |= 0x0800;
+                case "无效" -> {} // 保持清除状态
+                default -> throw new IllegalStateException("Unexpected fire command: " + fireCommand);
+            }
+            
+            BaseCache.sendContent.setControlWord1(intToBytes(currentValue));
+            BaseCache.sendContent.setCheckSumAndRewriteContol();
+            
+            sendCommand(deviceId, ipAddress, port, BaseCache.sendContent.getMessage());
+            log.info("Fire control set: deviceId={}, command={}", deviceId, fireCommand);
+            logSendContent("setFireControl");
+        } catch (Exception e) {
+            log.error("Failed to set fire control: {}", e.getMessage());
+            throw new RuntimeException("Fire control setting failed", e);
         }
-        CommandBuilder builder = new CommandBuilder();
-        byte[] commandData = builder
-                .setSequence(getNextSequence())
-                .setCalibrationState(calibrationState)
-                .build();
-        sendCommand(deviceId, ipAddress, port, commandData);
-        log.info("Calibration State command sent: deviceId={}, command={}", deviceId, calibrationState);
     }
 
-    // TODO:添加跟踪器工作模式切换
-    // 跟踪器工作模式切换
-    public void setTrackerWorkingMode(String deviceId, String ipAddress, int port, boolean isTracking) {
-        CommandBuilder builder = new CommandBuilder();
-        byte[] commandData = builder
-                .setSequence(getNextSequence())
-                .setTrackerWorkingMode(isTracking)
-                .build();
-    }
 
-    // TODO:添加跟踪目标极性选择
-    // 跟踪目标极性选择
-    public void setTargetPolarity(String deviceId, String ipAddress, int port, boolean isWhite) {
-        CommandBuilder builder = new CommandBuilder();
-        byte[] commandData = builder
-                .setSequence(getNextSequence())
-                .setTargetPolarity(isWhite)
-                .build();
-    }
-
-    // TODO：添加跟踪模式选择
-    // 跟踪模式选择
-    public void setTrackMode(String deviceId, String ipAddress, int port, String mode) {
-        short trackMode;
-        switch (mode) {
-            case "备用":
-                trackMode = ControlWord3.TRACK_MODE_RESERVE;
-                break;
-            case "对空":
-                trackMode = ControlWord3.TRACK_MODE_SKY;
-                break;
-            default:
-                throw new IllegalStateException("Unexpected value: " + mode);
+    // 标定检查控制
+    public void setCalibrationCheck(String deviceId, String ipAddress, int port, String command) {
+        try {
+            byte[] controlWord2 = BaseCache.sendContent.getControlWord2();
+            int currentValue = bytesToUnsignedShort(controlWord2);
+            
+            switch (command) {
+                case "标定有效" -> currentValue |= 0x8000;
+                case "标定保存" -> currentValue |= 0x4000;
+                default -> throw new IllegalStateException("Unexpected calibration command: " + command);
+            }
+            
+            BaseCache.sendContent.setControlWord2(intToBytes(currentValue));
+            BaseCache.sendContent.setCheckSumAndRewriteContol();
+            
+            sendCommand(deviceId, ipAddress, port, BaseCache.sendContent.getMessage());
+            log.info("Calibration check set: deviceId={}, command={}", deviceId, command);
+            logSendContent("setCalibrationCheck");
+        } catch (Exception e) {
+            log.error("Failed to set calibration check: {}", e.getMessage());
+            throw new RuntimeException("Calibration check setting failed", e);
         }
-        CommandBuilder builder = new CommandBuilder();
-        byte[] commandData = builder
-                .setSequence(getNextSequence())
-                .setTrackMode(trackMode)
-                .build();
-        sendCommand(deviceId, ipAddress, port, commandData);
-        log.info("Track Mode command sent: deviceId={}, command={}", deviceId, trackMode);
     }
 
-    // TODO：添加跟踪算法选择
-    // 跟踪算法选择
-    public void setTrackAlgorithm(String deviceId, String ipAddress, int port, String algorithm) {
-        short trackAlgorithm;
-        switch (algorithm) {
-            case "质心":
-                trackAlgorithm = ControlWord3.TRACK_ALGO_CENTER;
-                break;
-            case "相关":
-                trackAlgorithm = ControlWord3.TRACK_ALGO_CORRELATION;
-                break;
-            default:
-                throw new IllegalStateException("Unexpected value: " + algorithm);
+    // 组合标定检查控制（同时设置有效和保存状态）
+    public void setCalibrationCheckCombined(String deviceId, String ipAddress, int port, 
+                                          boolean isValid, boolean isSave) {
+        try {
+            ControlToGd controlToGd = new ControlToGd();
+            ControlWord2 controlWord2 = new ControlWord2();
+            
+            if (isValid) {
+                controlWord2.setCalibrationCheck_CalibrationValid();
+            }
+            if (isSave) {
+                controlWord2.setCalibrationCheck_CalibrationSave();
+            }
+            
+            controlToGd.setControlWord2(controlWord2.getControlWordInBytes());
+            sendCommand(deviceId, ipAddress, port, controlToGd.getMessage());
+            log.info("Combined calibration check set: deviceId={}, isValid={}, isSave={}", 
+                deviceId, isValid, isSave);
+            logSendContent("setCalibrationCheckCombined");
+        } catch (Exception e) {
+            log.error("Failed to set combined calibration: {}", e.getMessage());
+            throw new RuntimeException("Combined calibration setting failed", e);
         }
-        CommandBuilder builder = new CommandBuilder();
-        byte[] commandData = builder
-                .setSequence(getNextSequence())
-                .setTrackAlgorithm(trackAlgorithm)
-                .build();
-        sendCommand(deviceId, ipAddress, port, commandData);
-        log.info("Track Algorithm command sent: deviceId={}, command={}", deviceId, trackAlgorithm);
     }
 
-    // TODO：添加校轴命令
-    // 校轴命令
-    public void setAxisCommand(String deviceId, String ipAddress, int port, String command) {
-        short axisCommand;
-        switch (command) {
-            case "不动":
-                axisCommand = ControlWord3.AXIS_CMD_NONE;
-                break;
-            case "左移1线":
-                axisCommand = ControlWord3.AXIS_CMD_LEFT;
-                break;
-            case "右移1线":
-                axisCommand = ControlWord3.AXIS_CMD_RIGHT;
-                break;
-            case "上移1线":
-                axisCommand = ControlWord3.AXIS_CMD_UP;
-                break;
-            case "下移1线":
-                axisCommand = ControlWord3.AXIS_CMD_DOWN;
-                break;
-            case "保存十字线":
-                axisCommand = ControlWord3.AXIS_CMD_SAVE;
-                break;
-            case "恢复默认":
-                axisCommand = ControlWord3.AXIS_CMD_RESET;
-                break;
-            default:
-                throw new IllegalStateException("Unexpected value: " + command);
+    // 自检控制
+    public void setSelfCheck(String deviceId, String ipAddress, int port) {
+        try {
+            ControlToGd controlToGd = new ControlToGd();
+            ControlWord45 controlWord45 = new ControlWord45();
+            
+            controlWord45.startSelfCheck();
+            byte[] controlWord4 = controlWord45.getControlWordInBytes();
+            byte[] controlWord5 = controlWord45.getAnotherControlWordInBytes();
+            
+            controlToGd.setControlWord4(controlWord4);
+            controlToGd.setControlWord5(controlWord5);
+            
+            sendCommand(deviceId, ipAddress, port, controlToGd.getMessage());
+            log.info("Self check command sent: deviceId={}", deviceId);
+            logSendContent("setSelfCheck");
+        } catch (Exception e) {
+            log.error("Failed to set self check: {}", e.getMessage());
+            throw new RuntimeException("Self check setting failed", e);
         }
-        CommandBuilder builder = new CommandBuilder();
-        byte[] commandData = builder
-                .setSequence(getNextSequence())
-                .setAxisCommand(axisCommand)
-                .build();
-        sendCommand(deviceId, ipAddress, port, commandData);
-        log.info("Axis Command command sent: deviceId={}, command={}", deviceId, axisCommand);
     }
 
-    // TODO：添加校轴开关
-    // 校轴开关
-    public void setAxisSwitch(String deviceId, String ipAddress, int port, boolean isOn) {
-        CommandBuilder builder = new CommandBuilder();
-        byte[] commandData = builder
-                .setSequence(getNextSequence())
-                .setAxisSwitch(isOn)
-                .build();
-    }
-
-    // TODO：添加海天线开关
-    // 海天线开关
-    public void setSkyLineSwitch(String deviceId, String ipAddress, int port, boolean isOn) {
-        CommandBuilder builder = new CommandBuilder();
-        byte[] commandData = builder
-                .setSequence(getNextSequence())
-                .setSkyLineSwitch(isOn)
-                .build();
-    }
-
-    // TODO：添加跟踪器字符显示
-    // 跟踪器字符显示
-    public void setDisplayMode(String deviceId, String ipAddress, int port, String displayMode) {
-        short mode;
-        switch (displayMode) {
-            case "全显示":
-                mode = ControlWord3.DISPLAY_ALL;
-                break;
-            case "全消隐":
-                mode = ControlWord3.DISPLAY_NONE;
-                break;
-            default:
-                throw new IllegalStateException("Unexpected value: " + displayMode);
+    // 通道控制
+    public void setChannel(String deviceId, String ipAddress, int port, boolean isTV) {
+        try {
+            byte[] controlWord3 = BaseCache.sendContent.getControlWord3();
+            int currentValue = bytesToUnsignedShort(controlWord3);
+            
+            // 设置通道 (电视0x0, 红外0x1)
+            int newValue = (currentValue & 0xFFFE) | (isTV ? 0x0 : 0x1);
+            
+            BaseCache.sendContent.setControlWord3(intToBytes(newValue));
+            BaseCache.sendContent.setCheckSumAndRewriteContol();
+            
+            sendCommand(deviceId, ipAddress, port, BaseCache.sendContent.getMessage());
+            log.info("Channel set: deviceId={}, isTV={}", deviceId, isTV);
+            logSendContent("setChannel");
+        } catch (Exception e) {
+            log.error("Failed to set channel: {}", e.getMessage());
+            throw new RuntimeException("Channel setting failed", e);
         }
-
-        CommandBuilder builder = new CommandBuilder();
-        byte[] commandData = builder
-                .setSequence(getNextSequence())
-                .setDisplayMode(mode)
-                .build();
     }
 
-    // TODO:添加设置十字线控制
-    // 设置十字线控制
-    public void setCrossHairPosition(String deviceId, String ipAddress, int port, boolean isAzimuth, boolean isIncrease) {
-        CommandBuilder builder = new CommandBuilder();
-        byte[] commandData = builder
-                .setSequence(getNextSequence())
-                .setCrossHairPosition(isAzimuth, isIncrease)
-                .build();
-    }
-
-    // TODO:添加视场切换（待定）
-    // 视场切换
-    public void switchFieldOfView(String deviceId, String ipAddress, int port,String fovCommand){
-        short fov;
-        switch (fovCommand) {
-            case "大视场":
-                fov = ControlWord45.CMD_SWITCH_LARGE_FOV;
-                break;
-            case "小视场":
-                fov = ControlWord45.CMD_SWITCH_SMALL_FOV;
-                break;
-            case "中1视场":
-                fov = ControlWord45.CMD_SWITCH_MID1_FOV;
-                break;
-            case "中2视场":
-                fov = ControlWord45.CMD_SWITCH_MID2_FOV;
-                break;
-            default:
-                throw new IllegalStateException("Unexpected value: " + fovCommand);
+    // 目标极性控制
+    public void setTargetPolarity(String deviceId, String ipAddress, int port, boolean isBlack) {
+        try {
+            byte[] controlWord3 = BaseCache.sendContent.getControlWord3();
+            int currentValue = bytesToUnsignedShort(controlWord3);
+            
+            // 设置目标极性 (黑0x4, 白0x0)
+            int newValue = (currentValue & 0xFFFB) | (isBlack ? 0x4 : 0x0);
+            
+            BaseCache.sendContent.setControlWord3(intToBytes(newValue));
+            BaseCache.sendContent.setCheckSumAndRewriteContol();
+            
+            sendCommand(deviceId, ipAddress, port, BaseCache.sendContent.getMessage());
+            log.info("Target polarity set: deviceId={}, isBlack={}", deviceId, isBlack);
+            logSendContent("setTargetPolarity");
+        } catch (Exception e) {
+            log.error("Failed to set target polarity: {}", e.getMessage());
+            throw new RuntimeException("Target polarity setting failed", e);
         }
-        CommandBuilder builder = new CommandBuilder();
-        byte[] commandData = builder
-                .setSequence(getNextSequence())
-                .switchFieldOfView(fov)
-                .build();
-
     }
 
+    // 红外极性控制
+    public void setIRPolarity(String deviceId, String ipAddress, int port, boolean isWhite) {
+        try {
+            // 设置红外极性 (白热0x02/0x00, 黑热0x22/0x00)
+            BaseCache.sendContent.setControlWord4(intToBytes(isWhite ? 0x02 : 0x22));
+            BaseCache.sendContent.setControlWord5(intToBytes(0x00));
+            BaseCache.sendContent.setCheckSumAndRewriteContol();
+            
+            sendCommand(deviceId, ipAddress, port, BaseCache.sendContent.getMessage());
+            log.info("IR polarity set: deviceId={}, isWhite={}", deviceId, isWhite);
+            logSendContent("setIRPolarity");
+        } catch (Exception e) {
+            log.error("Failed to set IR polarity: {}", e.getMessage());
+            throw new RuntimeException("IR polarity setting failed", e);
+        }
+    }
 
+    // 调焦控制
+    public void setFocus(String deviceId, String ipAddress, int port, String command) {
+        try {
+            byte[] controlWord4 = BaseCache.sendContent.getControlWord4();
+            int currentValue = bytesToUnsignedShort(controlWord4);
+            
+            // 清除原有调焦位
+            currentValue &= 0xFFF8; // 清除调焦相关位
+            
+            // 设置新的调焦状态
+            switch (command) {
+                case "增加":
+                    currentValue |= 0x0001;
+                    break;
+                case "减小":
+                    currentValue |= 0x0002;
+                    break;
+                case "自动":
+                    currentValue |= 0x0004;
+                    break;
+                default:
+                    throw new IllegalStateException("Unexpected focus command: " + command);
+            }
+            
+            BaseCache.sendContent.setControlWord4(intToBytes(currentValue));
+            BaseCache.sendContent.setCheckSumAndRewriteContol();
+            
+            sendCommand(deviceId, ipAddress, port, BaseCache.sendContent.getMessage());
+            log.info("Focus control set: deviceId={}, command={}", deviceId, command);
+            logSendContent("setFocus");
+        } catch (Exception e) {
+            log.error("Failed to set focus: {}", e.getMessage());
+            throw new RuntimeException("Focus control setting failed", e);
+        }
+    }
 
-    // TODO:添加设置激光加电状态
-    // 设置激光加电状态
+    // 亮度对比度控制
+    public void setBrightnessContrast(String deviceId, String ipAddress, int port, String type, boolean isIncrease) {
+        try {
+            byte[] controlWord4 = BaseCache.sendContent.getControlWord4();
+            int currentValue = bytesToUnsignedShort(controlWord4);
+            
+            // 清除原有亮度/对比度位
+            currentValue &= 0xFFCF; // 清除亮度对比度相关位
+            
+            // 设置新的亮度/对比度状态
+            if ("亮度".equals(type)) {
+                currentValue |= isIncrease ? 0x0010 : 0x0020;
+            } else if ("对比度".equals(type)) {
+                currentValue |= isIncrease ? 0x0040 : 0x0080;
+            } else {
+                throw new IllegalStateException("Unexpected adjustment type: " + type);
+            }
+            
+            BaseCache.sendContent.setControlWord4(intToBytes(currentValue));
+            BaseCache.sendContent.setCheckSumAndRewriteContol();
+            
+            sendCommand(deviceId, ipAddress, port, BaseCache.sendContent.getMessage());
+            log.info("{} control set: deviceId={}, isIncrease={}", type, deviceId, isIncrease);
+            logSendContent("setBrightnessContrast");
+        } catch (Exception e) {
+            log.error("Failed to set brightness/contrast: {}", e.getMessage());
+            throw new RuntimeException("Brightness/contrast setting failed", e);
+        }
+    }
+
+    // 红外电源控制
+    public void setIRPower(String deviceId, String ipAddress, int port, boolean isOn) {
+        try {
+            BaseCache.sendContent.setControlWord4(intToBytes(0xff));
+            BaseCache.sendContent.setControlWord5(intToBytes(isOn ? 0x01 : 0x00));
+            BaseCache.sendContent.setCheckSumAndRewriteContol();
+            
+            sendCommand(deviceId, ipAddress, port, BaseCache.sendContent.getMessage());
+            log.info("IR power control set: deviceId={}, isOn={}", deviceId, isOn);
+            logSendContent("setIRPower");
+        } catch (Exception e) {
+            log.error("Failed to set IR power: {}", e.getMessage());
+            throw new RuntimeException("IR power setting failed", e);
+        }
+    }
+
+    // 激光电源控制
     public void setLaserPower(String deviceId, String ipAddress, int port, boolean isOn) {
-        CommandBuilder builder = new CommandBuilder();
-        byte[] commandData = builder
-                .setSequence(getNextSequence())
-                .setLaserPower(isOn)
-                .build();
-    }
-
-    // TODO:添加设置激光先导距离有效性
-    // 设置激光先导距离有效性
-    public void setLaserGuide(boolean isValid) {
-        CommandBuilder builder = new CommandBuilder();
-        byte[] commandData = builder
-                .setSequence(getNextSequence())
-                .setLaserGuide(isValid)
-                .build();
-    }
-
-    // TODO:添加设置激光能量
-    // 设置激光能量
-    public void setLaserEnergy(String energyMode) {
-        short energy;
-        switch (energyMode) {
-            case "1Hz":
-                energy = ControlWord7.LASER_ENERGY_1HZ;
-                break;
-            case "5Hz":
-                energy = ControlWord7.LASER_ENERGY_5HZ;
-                break;
-            case "12.5Hz":
-                energy = ControlWord7.LASER_ENERGY_12_5HZ;
-                break;
-            default:
-                throw new IllegalStateException("Unexpected value: " + energyMode);
+        try {
+            byte[] controlWord7 = BaseCache.sendContent.getControlWord7();
+            int currentValue = bytesToUnsignedShort(controlWord7);
+            
+            // 设置激光电源 (开0x1, 关0x0)
+            int newValue = (currentValue & 0xFFFE) | (isOn ? 0x1 : 0x0);
+            
+            BaseCache.sendContent.setControlWord7(intToBytes(newValue));
+            BaseCache.sendContent.setCheckSumAndRewriteContol();
+            
+            sendCommand(deviceId, ipAddress, port, BaseCache.sendContent.getMessage());
+            log.info("Laser power control set: deviceId={}, isOn={}", deviceId, isOn);
+            logSendContent("setLaserPower");
+        } catch (Exception e) {
+            log.error("Failed to set laser power: {}", e.getMessage());
+            throw new RuntimeException("Laser power setting failed", e);
         }
-        CommandBuilder builder = new CommandBuilder();
-        byte[] commandData = builder
-                .setSequence(getNextSequence())
-                .setLaserEnergy(energy)
-                .build();
+    }
+    // 激光发射/停止控制
+    public void launchOrStop(String deviceId, String ipAddress, int port, boolean isLaunch) {
+        try {
+            byte[] controlWord7 = BaseCache.sendContent.getControlWord7();
+            int currentValue = bytesToUnsignedShort(controlWord7);
+            
+            // 清除原有位并设置新状态 (0x10为发射，0x0为停止)
+            int newValue = isLaunch 
+                ? (currentValue | 0x10)    // 设置发射状态
+                : (currentValue & 0xFFEF);  // 设置停止状态
+            
+            BaseCache.sendContent.setControlWord7(intToBytes(newValue));
+            BaseCache.sendContent.setCheckSumAndRewriteContol();
+            
+            sendCommand(deviceId, ipAddress, port, BaseCache.sendContent.getMessage());
+            log.info("Laser launch control set: deviceId={}, isLaunch={}", deviceId, isLaunch);
+            logSendContent("launchOrStop");
+        } catch (Exception e) {
+            log.error("Failed to control laser launch: {}", e.getMessage());
+            throw new RuntimeException("Laser launch control failed", e);
+        }
     }
 
-    // TODO:添加设置激光测距状态
-    // 设置激光测距状态
-    public void setLaserControl(boolean isStart) {
-        CommandBuilder builder = new CommandBuilder();
-        byte[] commandData = builder
-                .setSequence(getNextSequence())
-                .setLaserControl(isStart)
-                .build();
+    // 激光能量设定
+    public void setLaserEnergy(String deviceId, String ipAddress, int port, int type) {
+        try {
+            // 1Hz: 0x0, 5Hz: 0x4, 12.5Hz: 0x8
+            int energyValue = switch (type) {
+                case 1 -> 0x0;  // 1Hz
+                case 2 -> 0x4;  // 5Hz
+                case 3 -> 0x8;  // 12.5Hz
+                default -> throw new IllegalArgumentException("Invalid laser energy type");
+            };
+            
+            byte[] controlWord7 = BaseCache.sendContent.getControlWord7();
+            int currentValue = bytesToUnsignedShort(controlWord7);
+            int newValue = (currentValue & 0xFFF3) | energyValue;
+            
+            BaseCache.sendContent.setControlWord7(intToBytes(newValue));
+            BaseCache.sendContent.setCheckSumAndRewriteContol();
+            
+            sendCommand(deviceId, ipAddress, port, BaseCache.sendContent.getMessage());
+            log.info("Laser energy set: deviceId={}, type={}", deviceId, type);
+            logSendContent("setLaserEnergy");
+        } catch (Exception e) {
+            log.error("Failed to set laser energy: {}", e.getMessage());
+            throw new RuntimeException("Laser energy setting failed", e);
+        }
+    }
+
+    // 变焦控制
+    public void setZoom(String deviceId, String ipAddress, int port, String command) {
+        try {
+            byte[] controlWord4 = BaseCache.sendContent.getControlWord4();
+            int currentValue = bytesToUnsignedShort(controlWord4);
+            
+            // 清除原有变焦位
+            currentValue &= 0xF1FF; // 清除变焦相关位
+            
+            // 设置新的变焦状态
+            switch (command) {
+                case "放大步进":
+                    currentValue |= 0x0200;
+                    break;
+                case "缩小步进":
+                    currentValue |= 0x0400;
+                    break;
+                case "放大连续":
+                    currentValue |= 0x0600;
+                    break;
+                case "缩小连续":
+                    currentValue |= 0x0800;
+                    break;
+                case "停止":
+                    // 保持清除状态
+                    break;
+                default:
+                    throw new IllegalStateException("Unexpected zoom command: " + command);
+            }
+            
+            BaseCache.sendContent.setControlWord4(intToBytes(currentValue));
+            BaseCache.sendContent.setCheckSumAndRewriteContol();
+            
+            sendCommand(deviceId, ipAddress, port, BaseCache.sendContent.getMessage());
+            log.info("Zoom control set: deviceId={}, command={}", deviceId, command);
+        } catch (Exception e) {
+            log.error("Failed to set zoom: {}", e.getMessage());
+            throw new RuntimeException("Zoom control setting failed", e);
+        }
+    }
+
+    // 跟踪器工作模式控制：跟踪/待机
+    public void setTrackerWorkingMode(String deviceId, String ipAddress, int port, boolean isTracking) {
+        try {
+            byte[] controlWord2 = BaseCache.sendContent.getControlWord2();
+            int currentValue = bytesToUnsignedShort(controlWord2);
+            
+            // 修改跟踪器工作模式位
+            int newValue = isTracking 
+                ? (currentValue | 0x2000)  // 设置跟踪模式
+                : (currentValue & 0xDFFF); // 设置待机模式
+            
+            BaseCache.sendContent.setControlWord2(intToBytes(newValue));
+            BaseCache.sendContent.setCheckSumAndRewriteContol();
+            
+            sendCommand(deviceId, ipAddress, port, BaseCache.sendContent.getMessage());
+            log.info("Tracker working mode set: deviceId={}, isTracking={}", deviceId, isTracking);
+            logSendContent("setTrackerWorkingMode");
+        } catch (Exception e) {
+            log.error("Failed to set tracker mode: {}", e.getMessage());
+            throw new RuntimeException("Tracker mode setting failed", e);
+        }
+    }
+
+   
+
+    
+    // 归零控制
+    public void setZeroPosition(String deviceId, String ipAddress, int port) {
+        try {
+            byte[] controlWord1 = BaseCache.sendContent.getControlWord1();
+            int currentValue = bytesToUnsignedShort(controlWord1);
+            
+            // 设置归零控制位 (0x30)
+            int newValue = (currentValue & 0xFF0F) | 0x30;
+            
+            BaseCache.sendContent.setControlWord1(intToBytes(newValue));
+            BaseCache.sendContent.setCheckSumAndRewriteContol();
+            
+            sendCommand(deviceId, ipAddress, port, BaseCache.sendContent.getMessage());
+            log.info("Zero position command sent: deviceId={}", deviceId);
+            logSendContent("setZeroPosition");
+        } catch (Exception e) {
+            log.error("Failed to set zero position: {}", e.getMessage());
+            throw new RuntimeException("Zero position setting failed", e);
+        }
+    }
+
+    // 工作方式控制：自动/手动
+    public void setWorkMode(String deviceId, String ipAddress, int port, boolean isAuto) {
+        try {
+            byte[] controlWord1 = BaseCache.sendContent.getControlWord1();
+            int currentValue = bytesToUnsignedShort(controlWord1);
+            
+            // 修改工作方式位 (自动0x0, 手动0x100)
+            int newValue = isAuto 
+                ? (currentValue & 0xFCFF)      // 设置自动模式
+                : (currentValue & 0xFCFF) | 0x100;  // 设置手动模式
+            
+            BaseCache.sendContent.setControlWord1(intToBytes(newValue));
+            BaseCache.sendContent.setCheckSumAndRewriteContol();
+            
+            sendCommand(deviceId, ipAddress, port, BaseCache.sendContent.getMessage());
+            log.info("Work mode set: deviceId={}, isAuto={}", deviceId, isAuto);
+            logSendContent("setWorkMode");
+        } catch (Exception e) {
+            log.error("Failed to set work mode: {}", e.getMessage());
+            throw new RuntimeException("Work mode setting failed", e);
+        }
+    }
+
+    // 跟踪控制
+    public void setTrackingMode(String deviceId, String ipAddress, int port, boolean isTracking) {
+        try {
+            byte[] controlWord1 = BaseCache.sendContent.getControlWord1();
+            int currentValue = bytesToUnsignedShort(controlWord1);
+            
+            // 设置跟踪控制位 (跟踪0x60, 停托架0x10)
+            int newValue;
+            if (isTracking) {
+                newValue = (currentValue & 0xFF0F) | 0x60;  // 设置跟踪
+            } else {
+                // 检查当前跟踪状态
+                if (new GdToControl(BaseCache.receiveMessage).getStatusWord2().getTrackStatus() == 1) {
+                    // 如果是捕获好状态，需要设置捕获为待机
+                    byte[] controlWord3 = BaseCache.sendContent.getControlWord3();
+                    int controlWord3Value = bytesToUnsignedShort(controlWord3);
+                    BaseCache.sendContent.setControlWord3(intToBytes((controlWord3Value & 0xFFFE)));
+                }
+                newValue = (currentValue & 0xFF0F) | 0x10;  // 设置停托架
+            }
+            
+            BaseCache.sendContent.setControlWord1(intToBytes(newValue));
+            BaseCache.sendContent.setCheckSumAndRewriteContol();
+            
+            sendCommand(deviceId, ipAddress, port, BaseCache.sendContent.getMessage());
+            log.info("Tracking mode set: deviceId={}, isTracking={}", deviceId, isTracking);
+            logSendContent("setTrackingMode");
+        } catch (Exception e) {
+            log.error("Failed to set tracking mode: {}", e.getMessage());
+            throw new RuntimeException("Tracking mode setting failed", e);
+        }
+    }
+
+    // 捕获/待机控制
+    public void setCaptureMode(String deviceId, String ipAddress, int port, boolean isCapture) {
+        try {
+            // 设置捕获控制位 (捕获0x2, 待机0x0)
+            int captureValue = isCapture ? 0x2 : 0x0;
+            
+            if (isCapture) {
+                // 检查当前跟踪状态
+                if (new GdToControl(BaseCache.receiveMessage).getStatusWord1().getServoStatus() == 6) {
+                    // 如果当前在跟踪，需要先设置停托架
+                    byte[] controlWord1 = BaseCache.sendContent.getControlWord1();
+                    int controlWord1Value = bytesToUnsignedShort(controlWord1);
+                    BaseCache.sendContent.setControlWord1(intToBytes((controlWord1Value & 0xFF0F) | 0x10));
+                }
+            }
+            
+            // 设置捕获/待机状态
+            byte[] controlWord3 = BaseCache.sendContent.getControlWord3();
+            int currentValue = bytesToUnsignedShort(controlWord3);
+            int newValue = (currentValue & 0xFFFE) | captureValue;
+            
+            BaseCache.sendContent.setControlWord3(intToBytes(newValue));
+            BaseCache.sendContent.setCheckSumAndRewriteContol();
+            
+            sendCommand(deviceId, ipAddress, port, BaseCache.sendContent.getMessage());
+            log.info("Capture mode set: deviceId={}, isCapture={}", deviceId, isCapture);
+            logSendContent("setCaptureMode");
+        } catch (Exception e) {
+            log.error("Failed to set capture mode: {}", e.getMessage());
+            throw new RuntimeException("Capture mode setting failed", e);
+        }
+    }
+
+    // 雷达/电侦引导控制
+    public void setGuidanceMode(String deviceId, String ipAddress, int port, 
+                               int targetDistance, double targetAzimuth, double targetElevation, 
+                               int guidanceType) {
+        try {
+            // 检查工作方式是否为自动
+            if (new GdToControl(BaseCache.receiveMessage).getStatusWord1().getWorkWay() == 1) {
+                throw new IllegalStateException("工作方式需要设置为自动");
+            }
+
+            if (BaseCache.udpServerType == 1) {
+                handleTypeOne(targetDistance, targetAzimuth, targetElevation);
+            } else {
+                handleTypeTwo(targetDistance, targetAzimuth, targetElevation, guidanceType);
+            }
+
+            sendCommand(deviceId, ipAddress, port, 
+                BaseCache.udpServerType == 1 ? BaseCache.sendContent.getMessage() : BaseCache.sendContent2.getMessage());
+            
+            log.info("Guidance mode set: deviceId={}, distance={}, azimuth={}, elevation={}, type={}", 
+                deviceId, targetDistance, targetAzimuth, targetElevation, guidanceType);
+            logSendContent("setGuidanceMode");
+        } catch (Exception e) {
+            log.error("Failed to set guidance mode: {}", e.getMessage());
+            throw new RuntimeException("Guidance mode setting failed", e);
+        }
+    }
+
+    private void handleTypeOne(int targetDistance, double targetAzimuth, double targetElevation) {
+        byte[] controlWord1 = BaseCache.sendContent.getControlWord1();
+        
+        // 设置目标参数
+        BaseCache.sendContent.setTargetDistance(targetDistance);
+        BaseCache.sendContent.setTargetAzimuth(targetAzimuth);
+        BaseCache.sendContent.setTargetElevation(targetElevation - 1.52);
+
+        // 根据距离设置视场
+        setFieldOfViewByDistance(targetDistance);
+
+        // 检查目标是否丢失
+        boolean isTargetLost = checkTargetLost(targetAzimuth, targetElevation);
+
+        // 处理跟踪状态
+        handleTrackingState(controlWord1, isTargetLost);
+
+        BaseCache.sendContent.setCheckSumAndRewriteContol();
+    }
+
+    private void handleTypeTwo(int targetDistance, double targetAzimuth, double targetElevation, int guidanceType) {
+        // 设置控制字1
+        int controlWord1;
+        switch (guidanceType) {
+            case 1: controlWord1 = 0x0002; break; // 雷达
+            case 2: controlWord1 = 0x0001; break; // 电侦
+            default: controlWord1 = 0x0002; break; // 默认雷达
+        }
+        
+        BaseCache.sendContent2.setControlWord1(intToBytes(controlWord1));
+        BaseCache.sendContent2.setTargetDistance(targetDistance);
+        BaseCache.sendContent2.setTargetAzimuth(targetAzimuth);
+        BaseCache.sendContent2.setTargetElevation(targetElevation);
+        BaseCache.sendContent2.setCheckSumAndRewriteContol();
+    }
+
+    private void setFieldOfViewByDistance(int targetDistance) {
+        if (targetDistance > 500) {
+            BaseCache.sendContent.setControlWord4(intToBytes(0x32));
+            BaseCache.sendContent.setControlWord5(intToBytes(0x00));
+            BaseCache.sendContent.setControlWord6(intToBytes(0x2c));
+        } else if (targetDistance > 300) {
+            BaseCache.sendContent.setControlWord4(intToBytes(0x35));
+            BaseCache.sendContent.setControlWord5(intToBytes(0x00));
+            BaseCache.sendContent.setControlWord6(intToBytes(0x2c));
+        } else if (targetDistance > 200) {
+            BaseCache.sendContent.setControlWord4(intToBytes(0x34));
+            BaseCache.sendContent.setControlWord5(intToBytes(0x00));
+            BaseCache.sendContent.setControlWord6(intToBytes(0x2b));
+        } else {
+            BaseCache.sendContent.setControlWord4(intToBytes(0x30));
+            BaseCache.sendContent.setControlWord5(intToBytes(0x00));
+            BaseCache.sendContent.setControlWord6(intToBytes(0x2b));
+        }
+    }
+
+    private boolean checkTargetLost(double targetAzimuth, double targetElevation) {
+        byte[] controlWord45 = Arrays.copyOfRange(BaseCache.receiveMessage, 30, 32);
+        double photoElectronicAzimuth = bytesTo180Angle(controlWord45);
+        byte[] controlWord67 = Arrays.copyOfRange(BaseCache.receiveMessage, 32, 34);
+        double photoElectronicElevation = bytesTo180Angle(controlWord67);
+
+        return Math.abs(targetAzimuth - photoElectronicAzimuth) > 1 || 
+               Math.abs(targetElevation - photoElectronicElevation) > 1;
+    }
+
+    private void handleTrackingState(byte[] controlWord1, boolean isTargetLost) {
+        int currentValue = bytesToUnsignedShort(controlWord1);
+        
+        if (System.currentTimeMillis() - t1 > 200) {
+            log.info("切换到跟踪，t1清零");
+            currentValue = (currentValue & 0xFF0F) | 0x60;
+            BaseCache.sendContent.setControlWord1(intToBytes(currentValue));
+            t1 = 0;
+        }
+
+        if ((currentValue & 0x00F0) != 0x60 || isTargetLost) {
+            log.info("发送目指指令");
+            currentValue = (currentValue & 0xFF0F) | 0x50;
+            BaseCache.sendContent.setControlWord1(intToBytes(currentValue));
+            if (t1 == 0) {
+                t1 = System.currentTimeMillis();
+            }
+        }
+    }
+
+
+
+    private static long t1 = 0;
+
+    // 取消雷达/电侦引导控制
+    public void cancelGuidanceMode(String deviceId, String ipAddress, int port) {
+        try {
+            if (BaseCache.udpServerType == 1) {
+                // 类型1处理
+                byte[] controlWord1 = BaseCache.sendContent.getControlWord1();
+                int newValue = (bytesToUnsignedShort(controlWord1) & 0xFF0F) | 0x10; // 停托架
+                
+                BaseCache.sendContent.setControlWord1(intToBytes(newValue));
+                BaseCache.sendContent.setTargetDistance(0);
+                BaseCache.sendContent.setTargetAzimuth(0);
+                BaseCache.sendContent.setTargetElevation(0);
+                BaseCache.sendContent.setControlWord4(intToBytes(0x00));
+                BaseCache.sendContent.setControlWord5(intToBytes(0x00));
+                BaseCache.sendContent.setControlWord6(intToBytes(0x00));
+                BaseCache.sendContent.setCheckSumAndRewriteContol();
+                
+                sendCommand(deviceId, ipAddress, port, BaseCache.sendContent.getMessage());
+            } else {
+                // 类型2处理
+                BaseCache.sendContent2.setControlWord1(intToBytes(0));
+                BaseCache.sendContent2.setTargetDistance(0);
+                BaseCache.sendContent2.setTargetAzimuth(0);
+                BaseCache.sendContent2.setTargetElevation(0);
+                BaseCache.sendContent2.setCheckSumAndRewriteContol();
+                
+                sendCommand(deviceId, ipAddress, port, BaseCache.sendContent2.getMessage());
+            }
+            
+            log.info("Guidance mode cancelled: deviceId={}", deviceId);
+            logSendContent("cancelGuidanceMode");
+        } catch (Exception e) {
+            log.error("Failed to cancel guidance mode: {}", e.getMessage());
+            throw new RuntimeException("Guidance mode cancellation failed", e);
+        }
+    }
+
+    // 操纵控制
+    public void manipulate(String deviceId, String ipAddress, int port, int type, boolean isLongPress) {
+        try {
+            // 设置操纵类型和计数器
+            switch (type) {
+                case 1: // 方位量左
+                    BaseCache.counterType = 1;
+                    BaseCache.sendContent.setJoystickAzimuth(-20);
+                    break;
+                case 2: // 方位量右
+                    BaseCache.counterType = 1;
+                    BaseCache.sendContent.setJoystickAzimuth(20);
+                    break;
+                case 3: // 俯仰量上
+                    BaseCache.counterType = 2;
+                    BaseCache.sendContent.setJoystickElevation(20);
+                    break;
+                case 4: // 俯仰量下
+                    BaseCache.counterType = 2;
+                    BaseCache.sendContent.setJoystickElevation(-20);
+                    break;
+                default:
+                    throw new IllegalArgumentException("Invalid manipulation type");
+            }
+
+            // 设置计数器
+            BaseCache.counter = isLongPress ? 3000 : 4;
+            
+            BaseCache.sendContent.setCheckSumAndRewriteContol();
+            sendCommand(deviceId, ipAddress, port, BaseCache.sendContent.getMessage());
+            
+            log.info("Manipulation set: deviceId={}, type={}, isLongPress={}", 
+                deviceId, type, isLongPress);
+            logSendContent("manipulate");
+        } catch (Exception e) {
+            log.error("Failed to set manipulation: {}", e.getMessage());
+            throw new RuntimeException("Manipulation setting failed", e);
+        }
+    }
+
+    private void logSendContent(String methodName) {
+        if (BaseCache.sendContent != null && BaseCache.sendContent.getMessage() != null) {
+            StringBuilder hexString = new StringBuilder();
+            byte[] message = BaseCache.sendContent.getMessage();
+            
+            // 打印完整报文
+            log.info("Method [{}] Complete Message:", methodName);
+            log.info("Message Length: {} bytes", message.length);
+            log.info("Raw Hex: {}", bytesToHexString(message));
+            
+            // 打印所有控制字
+            log.info("Control Words Details:");
+            log.info("CW1 (控制字1): {}", bytesToHexString(BaseCache.sendContent.getControlWord1()));
+            log.info("CW2 (控制字2): {}", bytesToHexString(BaseCache.sendContent.getControlWord2()));
+            log.info("CW3 (控制字3): {}", bytesToHexString(BaseCache.sendContent.getControlWord3()));
+            log.info("CW4 (控制字4): {}", bytesToHexString(BaseCache.sendContent.getControlWord4()));
+            log.info("CW5 (控制字5): {}", bytesToHexString(BaseCache.sendContent.getControlWord5()));
+            log.info("CW6 (控制字6): {}", bytesToHexString(BaseCache.sendContent.getControlWord6()));
+            log.info("CW7 (控制字7): {}", bytesToHexString(BaseCache.sendContent.getControlWord7()));
+            
+            // 打印校验和
+            log.info("Checksum: {}", String.format("%02X", message[message.length - 1]));
+        }
     }
 
 

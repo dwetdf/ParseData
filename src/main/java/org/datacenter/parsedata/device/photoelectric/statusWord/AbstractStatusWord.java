@@ -1,4 +1,4 @@
-package org.datacenter.parsedata.device.photoelectric.parser;
+package org.datacenter.parsedata.device.photoelectric.statusWord;
 
 /**
  * @author : [wangminan]

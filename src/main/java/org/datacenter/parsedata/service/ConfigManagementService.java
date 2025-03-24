@@ -44,13 +44,13 @@ public class ConfigManagementService {
         this.deviceConfig = deviceConfig;
         this.configPath = configImport.replace("file:", "");
         this.eventPublisher = eventPublisher;
-        
+
         this.yamlMapper = new ObjectMapper(new YAMLFactory())
-            .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
-            .configure(DeserializationFeature.ACCEPT_SINGLE_VALUE_AS_ARRAY, true)
-            .configure(DeserializationFeature.ACCEPT_EMPTY_STRING_AS_NULL_OBJECT, true)
-            .registerModule(new JavaTimeModule());
-        
+                .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
+                .configure(DeserializationFeature.ACCEPT_SINGLE_VALUE_AS_ARRAY, true)
+                .configure(DeserializationFeature.ACCEPT_EMPTY_STRING_AS_NULL_OBJECT, true)
+                .registerModule(new JavaTimeModule());
+
         log.info("Initialized with device config: {}", deviceConfig);
     }
 
@@ -66,7 +66,7 @@ public class ConfigManagementService {
 
             // 读取整个配置文件
             Map<String, Object> fullConfig = yamlMapper.readValue(file, Map.class);
-            
+
             // 只提取 device 部分
             @SuppressWarnings("unchecked")
             Map<String, Object> deviceSection = (Map<String, Object>) fullConfig.get("device");
@@ -99,22 +99,22 @@ public class ConfigManagementService {
 
             // 1. 读取现有配置
             DeviceConfig currentConfig = readConfig();
-            
+
             // 2. 创建一个新的设备列表，首先添加所有现有设备
             Map<String, DeviceConfig.DeviceProperties> mergedDevices = new HashMap<>();
-            
+
             // 添加现有设备到映射
             if (currentConfig != null && currentConfig.getDevices() != null) {
                 for (DeviceConfig.DeviceProperties device : currentConfig.getDevices()) {
                     mergedDevices.put(device.getDeviceId(), device);
                 }
             }
-            
+
             // 更新或添加新设备
             for (DeviceConfig.DeviceProperties newDevice : newConfig.getDevices()) {
                 mergedDevices.put(newDevice.getDeviceId(), newDevice);
             }
-            
+
             // 创建最终的配置对象
             DeviceConfig finalConfig = new DeviceConfig();
             finalConfig.setDevices(new ArrayList<>(mergedDevices.values()));
@@ -123,11 +123,11 @@ public class ConfigManagementService {
             Map<String, Object> rootConfig = new HashMap<>();
             rootConfig.put("device", finalConfig);
             yamlMapper.writeValue(new File(configPath), rootConfig);
-            
+
             // 确保在发布事件之前释放锁
             DeviceConfig finalConfigCopy = finalConfig;
             this.deviceConfig = finalConfig;
-            
+
             // 将事件发布移到锁之外
             configLock.writeLock().unlock();
             publishConfigurationChangedEvent(finalConfigCopy);
@@ -152,7 +152,18 @@ public class ConfigManagementService {
             if (device.getDeviceId() == null || device.getDeviceId().isEmpty()) {
                 throw new ConfigurationException("Invalid device configuration: deviceId is required");
             }
-            // 添加其他必要的验证
+            if (device.getDeviceName() == null || device.getDeviceName().isEmpty()) {
+                throw new ConfigurationException("Invalid device configuration: deviceName is required");
+            }
+            if (device.getDeviceType() == null || device.getDeviceType().isEmpty()) {
+                throw new ConfigurationException("Invalid device configuration: deviceType is required");
+            }
+            if (device.getIpAddress() == null || device.getIpAddress().isEmpty()) {
+                throw new ConfigurationException("Invalid device configuration: ipAddress is required");
+            }
+            if (device.getPort() <= 0) {
+                throw new ConfigurationException("Invalid device configuration: port must be greater than 0");
+            }
         });
     }
 
@@ -194,8 +205,8 @@ public class ConfigManagementService {
 
             // 2. 创建新的设备列表，排除要删除的设备
             List<DeviceConfig.DeviceProperties> updatedDevices = currentConfig.getDevices().stream()
-                .filter(device -> !device.getDeviceId().equals(deviceId))
-                .collect(Collectors.toList());
+                    .filter(device -> !device.getDeviceId().equals(deviceId))
+                    .collect(Collectors.toList());
 
             // 3. 创建新的配置对象
             DeviceConfig updatedConfig = new DeviceConfig();

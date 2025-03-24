@@ -1,14 +1,15 @@
 ---
 device:
   devices:
-  - deviceId: "Rader003"
-    deviceName: "Rader Station 3"
+  - deviceId: "RADAR01"
+    deviceName: "Radar 1"
     deviceType: "RADAR"
     ipAddress: "127.0.0.1"
-    port: 9006
+    port: 8100
     protocolType: "Protocol1"
     mainStreamUrl: null
     visibleLightUrl: null
     username: null
     password: null
     apiBaseUrl: null
+

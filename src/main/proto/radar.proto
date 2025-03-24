@@ -1,0 +1,70 @@
+syntax = "proto3";
+
+import "common.proto";
+
+option java_multiple_files = true;
+option java_package = "org.datacenter.parsedata.grpc.radar";
+option java_outer_classname = "RadarProto";
+
+package radar;
+
+// Radar Service definition
+service RadarService {
+  // 获取雷达设备列表
+  rpc GetRadarDevices (common.Empty) returns (DeviceListResponse) {}
+  
+  // 设置待机模式
+  rpc SetStandbyMode (common.DeviceId) returns (common.Response) {}
+  
+  // 设置搜索模式
+  rpc SetSearchMode (SearchModeRequest) returns (common.Response) {}
+  
+  // 进入跟踪模式
+  rpc EnterTrackMode (TrackModeRequest) returns (common.Response) {}
+  
+  // 退出跟踪模式
+  rpc ExitTrackMode (ExitTrackRequest) returns (common.Response) {}
+}
+
+// 设备列表响应
+message DeviceListResponse {
+  repeated DeviceInfo devices = 1;
+}
+
+// 设备信息
+message DeviceInfo {
+  string device_id = 1;
+  string device_name = 2;
+}
+
+// 搜索模式请求
+message SearchModeRequest {
+  string device_id = 1;
+  int32 radar_count = 2;           // 雷达数量 1-4
+  repeated int32 radar_ids = 3;    // 雷达ID列表
+  repeated int32 frequencies = 4;   // 频率列表
+  repeated int32 controls = 5;      // 控制列表
+  repeated double longitudes = 6;   // 经度列表
+  repeated double latitudes = 7;    // 纬度列表
+  repeated double altitudes = 8;    // 高度列表
+  repeated int32 modes = 9;        // 模式列表
+}
+
+// 跟踪模式请求
+message TrackModeRequest {
+  string device_id = 1;
+  int32 radar_id = 2;      // 雷达ID
+  int32 target_id = 3;     // 目标ID
+  float distance = 4;      // 距离
+  float azimuth = 5;       // 方位角
+  float pitch = 6;         // 俯仰角
+  float height = 7;        // 高度
+  float velocity = 8;      // 速度
+}
+
+// 退出跟踪请求
+message ExitTrackRequest {
+  string device_id = 1;
+  int32 radar_id = 2;     // 雷达ID
+  int32 target_id = 3;    // 目标ID
+}
