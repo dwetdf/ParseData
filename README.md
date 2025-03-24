@@ -1,93 +1,784 @@
 # ParseData
 
+## **配置管理grpc测试**
 
+1. 获取配置 (GetConfig):
+```json
+Method: POST
+URL: http://localhost:9090/config/getConfig
+Body: {}
 
-## Getting started
+{
+    "devices": [
+        {
+            "device_id": "PE01",
+            "device_name": "Photo Electric Station 1",
+            "device_type": "PHOTOELECTRIC",
+            "ip_address": "127.0.0.1",
+            "port": 8192,
+            "protocol_type": "RTSP",
+            "visible_light_url": "rtsp://200.99.99.31:554/cm2_1"
+        },
+        {
+            "device_id": "RADAR01",
+            "device_name": "Radar 1",
+            "device_type": "RADAR",
+            "ip_address": "127.0.0.1",
+            "port": 8100,
+            "protocol_type": "Protocol1"
+        }
+    ]
+}
+```
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+2. 添加单个设备 (AddDevice):
+```json
+Method: POST
+URL: http://localhost:9090/config/addDevice
+Body: {
+    "device_id": "PE01",
+    "device_name": "光电1号",
+    "device_type": "PHOTOELECTRIC",
+    "ip_address": "127.0.0.1",
+    "port": 8192,
+    "protocol_type": "RTSP",
+    "main_stream_url": "rtsp://200.99.99.31:554/cm2_1"
+}
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
-
-## Add your files
-
-- [ ] [Create](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#create-a-file) or [upload](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#upload-a-file) files
-- [ ] [Add files using the command line](https://docs.gitlab.com/ee/gitlab-basics/add-file.html#add-a-file-using-the-command-line) or push an existing Git repository with the following command:
+Configuration changed event received
+Initializing new device: PE01
+Creating device: 光电1号 of type PHOTOELECTRIC
+Added device: 光电1号 with ID: PE01
+Successfully initialized device: 光电1号
+Configuration changed, updating simulators...
+Started simulator for device: PE01
+Handling configuration change for UDP receivers...
+Sent photoelectric data to 127.0.0.1:8192, frame: 0
+Starting new UDP receiver for port: 8192
+UDP receiver started on port 8192
+Starting UDP receiver on port 8192
+UDP receivers updated, active ports: 8192, 8100
 
 ```
-cd existing_repo
-git remote add origin http://10.68.115.112:8929/dou427/parsedata.git
-git branch -M main
-git push -uf origin main
+
+3. 添加多个设备 (AddDevices):
+```json
+Method: POST
+URL: http://localhost:9090/config/addDevices
+Body: {
+    "devices": [
+        {
+            "device_id": "PE02",          
+            "device_name": "光电2号",      
+            "device_type": "PHOTOELECTRIC",
+            "ip_address": "192.168.1.101",
+            "port": 8192,                 // 正确
+            "protocol_type": "RTSP",      
+            "main_stream_url": "rtsp://200.99.99.31:554/cm2_1"
+        },
+        {
+            "device_id": "Radar01",        
+            "device_name": "雷达2号",      
+            "device_type": "RADAR",        
+            "ip_address": "127.0.0.1",    
+            "port": 8100                  // 正确
+        }
+    ]
+}
+
+
+
 ```
 
-## Integrate with your tools
+5. 删除设备 (RemoveDevice):
+```json
+Method: POST
+URL: http://localhost:9090/config/removeDevice
+Body: {
+    "device_id": "Radar01"
+}
 
-- [ ] [Set up project integrations](http://10.68.115.112:8929/dou427/parsedata/-/settings/integrations)
+Configuration changed event received
+Removing device that is no longer in configuration: Radar01
+UDP connection doesn't need explicit disconnection for radar device Radar01
+Removed device: 雷达2号
+Configuration changed, updating simulators...
+Stopping radar simulator for device: Radar01
+Stopped simulator for device: Radar01
+Handling configuration change for UDP receivers...
+UDP receivers updated, active ports: 8192, 8100
+Device Radar01 removed successfully
+```
 
-## Collaborate with your team
 
-- [ ] [Invite team members and collaborators](https://docs.gitlab.com/ee/user/project/members/)
-- [ ] [Create a new merge request](https://docs.gitlab.com/ee/user/project/merge_requests/creating_merge_requests.html)
-- [ ] [Automatically close issues from merge requests](https://docs.gitlab.com/ee/user/project/issues/managing_issues.html#closing-issues-automatically)
-- [ ] [Enable merge request approvals](https://docs.gitlab.com/ee/user/project/merge_requests/approvals/)
-- [ ] [Set auto-merge](https://docs.gitlab.com/ee/user/project/merge_requests/merge_when_pipeline_succeeds.html)
 
-## Test and Deploy
+## 光电设备grpc测试：**
 
-Use the built-in continuous integration in GitLab.
+1. 获取光电设备列表：
+```json
+Method: POST
+URL: /photoelectric/getPhotoelectricDevices
+Body: {}
+响应：
+{
+    "devices": [
+        {
+            "device_id": "PE01",
+            "device_name": "Photo Electric Station 1"
+        }
+    ]
+}
+```
 
-- [ ] [Get started with GitLab CI/CD](https://docs.gitlab.com/ee/ci/quick_start/index.html)
-- [ ] [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/ee/user/application_security/sast/)
-- [ ] [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/ee/topics/autodevops/requirements.html)
-- [ ] [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/ee/user/clusters/agent/)
-- [ ] [Set up protected environments](https://docs.gitlab.com/ee/ci/environments/protected_environments.html)
+2. 设置目标参数：
+```json
+Method: POST
+URL: /photoelectric/setTargetParameters
+Body: {
+    "device_id": "PE01",
+    "distance": 1000,    // 目标距离(米)
+    "azimuth": 45.0,      // 方位角(-180到180度)
+    "pitch": 30.0         // 俯仰角(-180到180度)
+}
+响应：
+Target parameters set: deviceId=PE01, distance=1000, azimuth=45, pitch=30
+Method [setTargetParameters] Complete Message:
+Message Length: 86 bytes
+Raw Hex: 20055600040010083800000000000000000000000000000000000000E80300205515000000000000000000000000000000000000000000000000000000000000000000000000000000000000080000000000000000D4
+Control Words Details:
+CW1 (控制字1): 1008
+CW2 (控制字2): 3800
+CW3 (控制字3): 0000
+CW4 (控制字4): 0000
+CW5 (控制字5): 0000
+CW6 (控制字6): 0000
+CW7 (控制字7): 0000
+Checksum: D4
+```
 
-***
+3. 设置修正值：
+```json
+Method: POST
+URL: /photoelectric/setCorrections
+Body: {
 
-# Editing this README
+    "device_id": "PE01",
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+    "azimuth_correction": 1.5,
 
-## Suggestions for a good README
+    "pitch_correction": -0.5
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+}
+响应：
+Corrections set: deviceId=PE01, azimuthCorrection=1.5, pitchCorrection=-0.5
+Message Length: 86 bytes
+Raw Hex: 20055600050010083800000000000000000000000000000000000000E8030020551500001101A5FF0000000000000000000000000000000000000000000000000000000000000000000000000800000000000000009F
+Control Words Details:
+CW1 (控制字1): 1008
+CW2 (控制字2): 3800
+CW3 (控制字3): 0000
+CW4 (控制字4): 0000
+CW5 (控制字5): 0000
+CW6 (控制字6): 0000
+CW7 (控制字7): 0000
+Checksum: D5
+```
 
-## Name
-Choose a self-explaining name for your project.
+4. 设置导航参数：
+```json
+Method: POST
+URL: /photoelectric/setNavigationParameters
+Body: {
+    "device_id": "PE01",
+    "angle": 90.0,    // 角度
+    "number": 1       // 编号
+}
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+Navigation parameters set: deviceId=PE01, angle=90.0, number=1
+Method [setNavigationParameters] Complete Message:
+Message Length: 86 bytes
+Raw Hex: 20055600060010083800000000000000000000000000000000000000E8030020551500001101A5FF004000000000000000000000000000000000000000000000000000000000000000000000010000000000000000D5
+Control Words Details:
+CW1 (控制字1): 1008
+CW2 (控制字2): 3800
+CW3 (控制字3): 0000
+CW4 (控制字4): 0000
+CW5 (控制字5): 0000
+CW6 (控制字6): 0000
+CW7 (控制字7): 0000
+Checksum: D5
+```
+5. 控制伺服：
+```json
+Method: POST
+URL: /photoelectric/controlServo
+Body: {
+    "device_id": "PE01",
+    "is_on": true      // true开启，false关闭
+}
+Servo control command sent: deviceId=PE01, isOn=true
+Method [controlServo] Complete Message:
+Message Length: 86 bytes 
+Raw Hex: 20055600080010883800000000000000000000000000000000000000E8030020551500001101A5FF0040000000000000000000000000000000000000000000000000000000000000000000000100000000000000005B
+Control Words Details:
+CW1 (控制字1): 1088
+CW2 (控制字2): 3800
+CW3 (控制字3): 0000
+CW4 (控制字4): 0000
+CW5 (控制字5): 0000
+CW6 (控制字6): 0000
+CW7 (控制字7): 0000
+Checksum: 5B
+```
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+6. 设置工作模式：
+```json
+Method: POST
+URL: /photoelectric/setWorkMode
+Body: {
+    "device_id": "PE01",
+    "is_auto": false    // true自动，false手动
+}
+Work mode set: deviceId=PE01, isAuto=false
+Method [setWorkMode] Complete Message:
+Message Length: 86 bytes
+Raw Hex: 200556000E0010893800000000000000000000000000000000000000E8030020551500001101A5FF0040000000000000000000000000000000000000000000000000000000000000000000000100000000000000005C
+Control Words Details:
+CW1 (控制字1): 1089
+CW2 (控制字2): 3800
+CW3 (控制字3): 0000
+CW4 (控制字4): 0000
+CW5 (控制字5): 0000
+CW6 (控制字6): 0000
+CW7 (控制字7): 0000
+Checksum: 5C
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+```
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+7. 设置红外电源：
+```json
+Method: POST
+URL: /photoelectric/setIRPower
+Body: {
+    "device_id": "PE01",
+    "is_on": true      // true开启，false关闭
+}
+IR power control set: deviceId=PE01, isOn=true
+Method [setIRPower] Complete Message:
+Message Length: 86 bytes
+Raw Hex: 200556001000108838000000FF000100000000000000000000000000E8030020551500001101A5FF004000000000000000000000000000000000000000000000000000000000000000000000010000000000000000BD
+Control Words Details:
+CW1 (控制字1): 1088
+CW2 (控制字2): 3800
+CW3 (控制字3): 0000
+CW4 (控制字4): FF00
+CW5 (控制字5): 0100
+CW6 (控制字6): 0000
+CW7 (控制字7): 0000
+Checksum: BD
+```
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+8. 设置激光电源：
+```json
+Method: POST
+URL: /photoelectric/setLaserPower
+Body: {
+    "device_id": "PE01",
+    "is_on": true      // true开启，false关闭
+}
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+Laser power control set: deviceId=PE01, isOn=true
+Method [setLaserPower] Complete Message:
+Message Length: 86 bytes
+Raw Hex: 200556001300108838000000FF000000000001000000000000000000E8030020551500001101A5FF004000000000000000000000000000000000000000000000000000000000000000000000010000000000000000BE
+Control Words Details:
+CW1 (控制字1): 1088
+CW2 (控制字2): 3800
+CW3 (控制字3): 0000
+CW4 (控制字4): FF00
+CW5 (控制字5): 0000
+CW6 (控制字6): 0000
+CW7 (控制字7): 0100
+Checksum: BE
+```
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+9. 设置激光能量：
+```json
+Method: POST
+URL: /photoelectric/setLaserEnergy
+Body: {
+    "device_id": "PE01",
+    "type": 1         // 激光能量类型
+}
+Laser energy set: deviceId=PE01, type=3
+Method [setLaserEnergy] Complete Message:
+Message Length: 86 bytes
+Raw Hex: 200556001600108838000000FF000000000009000000000000000000E8030020551500001101A5FF004000000000000000000000000000000000000000000000000000000000000000000000010000000000000000B3
+Control Words Details:
+CW1 (控制字1): 1088
+CW2 (控制字2): 3800
+CW3 (控制字3): 0000
+CW4 (控制字4): FF00
+CW5 (控制字5): 0000
+CW6 (控制字6): 0000
+CW7 (控制字7): 0900
+Checksum: B3
+```
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+10. 激光发射启动或停止：
+```json
+Method: POST
+URL: /photoelectric/launchOrStop
+Body: {
+    "device_id": "PE01",
+    "is_launch": true  // true启动，false停止
+}
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+Laser launch control set: deviceId=PE01, isLaunch=true
+Method [launchOrStop] Complete Message:
+Message Length: 86 bytes
+Raw Hex: 200556001700108838000000FF000000000019000000000000000000E8030020551500001101A5FF004000000000000000000000000000000000000000000000000000000000000000000000010000000000000000A2
+Control Words Details:
+CW1 (控制字1): 1088
+CW2 (控制字2): 3800
+CW3 (控制字3): 0000
+CW4 (控制字4): FF00
+CW5 (控制字5): 0000
+CW6 (控制字6): 0000
+CW7 (控制字7): 1900
+Checksum: A2
+```
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+11. 设置零位：
+```json
+Method: POST
+URL: /photoelectric/setZeroPosition
+Body: {
+    "device_id": "PE01"
+}
+Zero position command sent: deviceId=PE01
+Method [setZeroPosition] Complete Message:
+Message Length: 86 bytes
+Raw Hex: 200556001800308838000000FF000000000019000000000000000000E8030020551500001101A5FF0040000000000000000000000000000000000000000000000000000000000000000000000100000000000000008D
+Control Words Details:
+CW1 (控制字1): 3088
+CW2 (控制字2): 3800
+CW3 (控制字3): 0000
+CW4 (控制字4): FF00
+CW5 (控制字5): 0000
+CW6 (控制字6): 0000
+CW7 (控制字7): 1900
+Checksum: 8D
+```
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
 
-## License
-For open source projects, say how it is licensed.
+12. 设置跟踪模式：
+```json
+Method: POST
+URL: /photoelectric/setTrackingMode
+Body: {
+    "device_id": "PE01",
+    "is_tracking": true  // true跟踪，false不跟踪
+}
+Tracking mode set: deviceId=PE01, isTracking=true
+Method [setTrackingMode] Complete Message:
+Message Length: 86 bytes
+Raw Hex: 200556001900608838000000FF000000000019000000000000000000E8030020551500001101A5FF004000000000000000000000000000000000000000000000000000000000000000000000010000000000000000DC
+Control Words Details:
+CW1 (控制字1): 6088
+CW2 (控制字2): 3800
+CW3 (控制字3): 0000
+CW4 (控制字4): FF00
+CW5 (控制字5): 0000
+CW6 (控制字6): 0000
+CW7 (控制字7): 1900
+Checksum: DC
+```
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+
+13. 设置捕获模式：
+```json
+Method: POST
+URL: /photoelectric/setCaptureMode
+Body: {
+    "device_id": "PE01",
+    "is_capture": true   // true捕获，false不捕获
+}
+Capture mode set: deviceId=PE01, isCapture=true
+Method [setCaptureMode] Complete Message:
+Message Length: 86 bytes
+Raw Hex: 200556001A00608838000200FF000000000019000000000000000000E8030020551500001101A5FF004000000000000000000000000000000000000000000000000000000000000000000000010000000000000000DD
+Control Words Details:
+CW1 (控制字1): 6088
+CW2 (控制字2): 3800
+CW3 (控制字3): 0200
+CW4 (控制字4): FF00
+CW5 (控制字5): 0000
+CW6 (控制字6): 0000
+CW7 (控制字7): 1900
+Checksum: DD
+
+```
+
+
+14. 设置制导模式：
+```json
+Method: POST
+URL: /photoelectric/setGuidanceMode
+Body: {
+    "device_id": "PE01",
+    "target_distance": 1000,    // 目标距离
+    "target_azimuth": 45.0,      // 目标方位角
+    "target_elevation": 30.0,    // 目标俯仰角
+    "guidance_type": 1           // 制导类型
+}
+
+Guidance mode set: deviceId=PE01, distance=1000, azimuth=45.0, elevation=30.0, type=1
+Method [setGuidanceMode] Complete Message:
+Message Length: 86 bytes
+Raw Hex: 200556001E00508838000200320000002C0019000000000000000000E8030020401400001101A5FF0040000000000000000000000000000000000000000000000000000000000000000000000100000000000000001C
+Control Words Details:
+CW1 (控制字1): 5088
+CW2 (控制字2): 3800
+CW3 (控制字3): 0200
+CW4 (控制字4): 3200
+CW5 (控制字5): 0000
+CW6 (控制字6): 2C00
+CW7 (控制字7): 1900
+Checksum: 1C
+```
+
+15. 取消制导模式：
+```json
+Method: POST
+URL: /photoelectric/cancelGuidanceMode
+Body: {
+    "device_id": "PE01"
+}
+Guidance mode cancelled: deviceId=PE01
+Method [cancelGuidanceMode] Complete Message:
+Message Length: 86 bytes
+Raw Hex: 200556001F001088380002000000000000001900000000000000000000000000000000001101A5FF004000000000000000000000000000000000000000000000000000000000000000000000010000000000000000DC
+Control Words Details:
+CW1 (控制字1): 1088
+CW2 (控制字2): 3800
+CW3 (控制字3): 0200
+CW4 (控制字4): 0000
+CW5 (控制字5): 0000
+CW6 (控制字6): 0000
+CW7 (控制字7): 1900
+Checksum: DC
+```
+
+16. 操纵命令：
+```json
+Method: POST
+URL: /photoelectric/manipulate
+Body: {
+    "device_id": "PE01",
+    "type": 1,           // 操作类型
+    "is_long_press": true // 是否长按
+}
+
+ Manipulation set: deviceId=PE01, type=1, isLongPress=true
+Method [manipulate] Complete Message:
+Message Length: 86 bytes
+Raw Hex: 2005560020001088380002000000000000001900000000000000000000000000000000001101A5FF00400000000000000000000000000000ECFF000000000000000000000000000000000000010000000000000000F0
+Control Words Details:
+CW1 (控制字1): 1088
+CW2 (控制字2): 3800
+CW3 (控制字3): 0200
+CW4 (控制字4): 0000
+CW5 (控制字5): 0000
+CW6 (控制字6): 0000
+CW7 (控制字7): 1900
+Checksum: F0
+```
+
+17. 设置通道：
+```json
+Method: POST
+URL: /photoelectric/setChannel
+Body: {
+    "device_id": "PE01",
+    "is_tv": true     // true为TV通道，false为红外通道
+}
+Channel set: deviceId=PE01, isTV=true
+Method [setChannel] Complete Message:
+Message Length: 86 bytes
+Raw Hex: 2005560021001088380002000000000000001900000000000000000000000000000000001101A5FF00400000000000000000000000000000ECFF000000000000000000000000000000000000010000000000000000F0
+Control Words Details:
+CW1 (控制字1): 1088
+CW2 (控制字2): 3800
+CW3 (控制字3): 0200
+CW4 (控制字4): 0000
+CW5 (控制字5): 0000
+CW6 (控制字6): 0000
+CW7 (控制字7): 1900
+Checksum: F0
+```
+
+18. 设置目标极性：
+```json
+Method: POST
+URL: /photoelectric/setTargetPolarity
+Body: {
+    "device_id": "PE01",
+    "is_white": true  // true为白热，false为黑热
+}
+
+Target polarity set: deviceId=PE01, isBlack=true
+Method [setTargetPolarity] Complete Message:
+Message Length: 86 bytes
+Raw Hex: 2005560022001088380006000000000000001900000000000000000000000000000000001101A5FF00400000000000000000000000000000ECFF000000000000000000000000000000000000010000000000000000F7
+Control Words Details:
+CW1 (控制字1): 1088
+CW2 (控制字2): 3800
+CW3 (控制字3): 0600
+CW4 (控制字4): 0000
+CW5 (控制字5): 0000
+CW6 (控制字6): 0000
+CW7 (控制字7): 1900
+Checksum: F7
+```
+
+19. 设置红外极性：
+```json
+Method: POST
+URL: /photoelectric/setIRPolarity
+Body: {
+    "device_id": "PE01",
+    "is_white": true  // true为白热，false为黑热
+}
+IR polarity set: deviceId=PE01, isWhite=true
+Method [setIRPolarity] Complete Message:
+Message Length: 86 bytes
+Raw Hex: 2005560026001088380006000200000000001900000000000000000000000000000000001101A5FF00400000000000000000000000000000ECFF000000000000000000000000000000000000010000000000000000F1
+Control Words Details:
+CW1 (控制字1): 1088
+CW2 (控制字2): 3800
+CW3 (控制字3): 0600
+CW4 (控制字4): 0200
+CW5 (控制字5): 0000
+CW6 (控制字6): 0000
+CW7 (控制字7): 1900
+Checksum: F1
+
+```
+
+## **雷达设备grpc测试**
+
+1. 获取雷达设备列表 (GetRadarDevices):
+```json
+Method: POST
+URL: http://localhost:9090/radar/getRadarDevices
+Body: {}
+响应:
+{
+    "devices": [
+        {
+            "device_id": "RADAR01",
+            "device_name": "Radar 1"
+        }
+    ]
+}
+```
+
+2. 设置待机模式 (SetStandbyMode):
+```json
+Method: POST
+URL: http://localhost:9090/radar/setStandbyMode
+Body: {
+    "device_id": "Radar01"
+}
+Sending UDP command to radar device RADAR01:
+AA 55 00 FF 00 00 00 00 97 01 00 00 06 15 00 01 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 B2 00 
+```
+
+3. 设置搜索模式 (SetSearchMode):
+```json
+Method: POST
+URL: http://localhost:9090/radar/setSearchMode
+Body: {
+    "device_id": "RADAR01",
+    "radar_count": 2,
+    "radar_ids": [1, 2],
+    "frequencies": [1000, 2000],
+    "controls": [1, 1],
+    "longitudes": [116.123456, 116.234567],
+    "latitudes": [39.123456, 39.234567],
+    "altitudes": [100.0, 200.0],
+    "modes": [1, 2]
+}
+Sending UDP command to radar device RADAR01:
+AA 55 00 FF 00 00 00 00 97 01 00 00 06 15 11 02 
+01 E8 01 00 FF 7F FF 7F FF 7F FF 7F 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 AE 9F FE B3 E6 07 5D 40 5B 3F FD 67 CD 8F 
+43 40 00 00 00 00 00 00 59 40 01 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 02 D0 01 00 FF 
+7F FF 7F FF 7F FF 7F 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 22 6E 4E 
+25 03 0F 5D 40 44 DC 9C 4A 06 9E 43 40 00 00 00 
+00 00 00 69 40 02 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 FA 00  
+
+```
+
+4. 进入跟踪模式 (EnterTrackMode):
+```json
+Method: POST
+URL: http://localhost:9090/radar/enterTrackMode
+Body: {
+    "device_id": "RADAR01",
+    "radar_id": 1,
+    "target_id": 1001,
+    "distance": 1000.5,
+    "azimuth": 45.5,
+    "pitch": 30.0,
+    "height": 500.0,
+    "velocity": 200.5
+}
+Sending UDP command to radar device RADAR01:
+AA 55 02 FF 00 00 00 00 AA 00 00 00 06 15 22 11 
+01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 01 E9 03 00 20 7A 44 00 00 36 42 00 00 F0 41 
+00 00 FA 43 00 80 48 43 B5 00 
+```
+
+
+5. 退出跟踪模式 (ExitTrackMode):
+```json
+Method: POST
+URL: http://localhost:9090/radar/exitTrackMode
+Body: {
+    "device_id": "RADAR01",
+    "radar_id": 1,
+    "target_id": 1001
+}
+Sending UDP command to radar device RADAR01:
+AA 55 02 FF 00 00 00 00 AA 00 00 00 06 15 22 22 
+01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+00 01 E9 03 00 00 00 00 00 00 00 00 00 00 00 00 
+00 00 00 00 00 00 00 00 F7 00 
+```
+
+## **电侦设备grpc测试**
+
+1. 获取设备列表 (GetDeviceList):
+```json
+Method: POST
+URL: http://localhost:9090/uav/getDeviceList
+Body: {}
+
+{
+    "devices": [
+        {
+            "device_id": "SF7000013043",
+            "device_name": ""
+        }
+    ],
+    "success": true,
+    "message": "操作成功"
+}
+Received device query request
+```
+
+2. 获取系统配置 (GetSystemConfig):
+```json
+Method: POST
+URL: http://localhost:9090/uav/getSystemConfig
+Body: {}
+
+{
+    "config": {
+        "defenseDuration": "30",
+        "defenseDelay": "5",
+        "systemStatus": "normal"
+    },
+    "success": true,
+    "message": "操作成功"
+}
+Received query system config request
+```
+
+3. 设置防御配置 (SetDefenseConfig):
+```json
+Method: POST
+URL: http://localhost:9090/uav/setDefenseConfig
+Body: {
+    "defense_duration": 300,  // 防御持续时间（秒）
+    "defense_delay": 5        // 防御延迟（秒）
+}
+Received set defense config request
+```
+
+4. 设置自动攻击 (SetAttackAuto):
+```json
+Method: POST
+URL: http://localhost:9090/uav/setAttackAuto
+Body: {
+    "device_id": "UAV01",
+    "is_cancel": false       // true表示取消自动攻击，false表示开启自动攻击
+}
+Received stop attack request
+Received start attack request
+```
