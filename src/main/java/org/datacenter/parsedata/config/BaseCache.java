@@ -1,11 +1,11 @@
 package org.datacenter.parsedata.config;
 import org.datacenter.parsedata.device.photoelectric.message.*;
 
-
-
 /**
- *全局缓存
- * **/
+ * @author : [dou427]
+ * @description : 全局缓存
+ */
+
 public class BaseCache {
 
 

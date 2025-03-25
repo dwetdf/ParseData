@@ -1,4 +1,8 @@
 package org.datacenter.parsedata.config;
+/**
+ * @author : [dou427]
+ * @description : grpc服务配置
+ */
 
 import io.grpc.Server;
 import io.grpc.ServerBuilder;

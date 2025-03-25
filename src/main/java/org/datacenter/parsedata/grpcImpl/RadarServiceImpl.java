@@ -11,6 +11,10 @@ import org.datacenter.parsedata.grpc.radar.*;
 import org.datacenter.parsedata.manager.DeviceManager;
 import org.datacenter.parsedata.util.ResponseDTO;
 import org.springframework.stereotype.Service;
+/**
+ * @author : [dou427]
+ * @description : grpc光电服务实现类
+ */
 
 @Slf4j
 @Service

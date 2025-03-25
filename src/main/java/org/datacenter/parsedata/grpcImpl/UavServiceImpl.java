@@ -12,6 +12,10 @@ import org.datacenter.parsedata.util.ResponseDTO;
 import org.springframework.stereotype.Service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
+/**
+ * @author : [dou427]
+ * @description : grpc电侦服务实现类
+ */
 
 @Slf4j
 @Service

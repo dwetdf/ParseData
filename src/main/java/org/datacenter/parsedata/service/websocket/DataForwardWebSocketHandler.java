@@ -9,7 +9,10 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
 import java.io.IOException;
 import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.Set;
-
+/**
+ * @author : [dou427]
+ * @description : 数据推流websocket建立
+ */
 @Slf4j
 @Component
 public class DataForwardWebSocketHandler extends TextWebSocketHandler {

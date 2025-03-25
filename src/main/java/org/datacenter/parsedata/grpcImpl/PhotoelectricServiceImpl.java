@@ -10,6 +10,10 @@ import org.datacenter.parsedata.grpc.common.Response;
 import org.datacenter.parsedata.grpc.photoelectric.*;
 import org.datacenter.parsedata.manager.DeviceManager;
 import org.springframework.stereotype.Service;
+/**
+ * @author : [dou427]
+ * @description : grpc光电服务实现类
+ */
 
 @Service
 @Slf4j

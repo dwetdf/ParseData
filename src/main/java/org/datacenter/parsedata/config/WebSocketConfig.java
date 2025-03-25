@@ -9,7 +9,7 @@ import org.springframework.web.socket.config.annotation.WebSocketConfigurer;
 import org.springframework.web.socket.config.annotation.WebSocketHandlerRegistry;
 /**
  * @author : [dou427]
- * @description : rtsp推流
+ * @description : websocket配置类
  */
 @Configuration
 @EnableWebSocket

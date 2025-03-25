@@ -13,6 +13,10 @@ import org.datacenter.parsedata.service.ConfigManagementService;
 import org.springframework.stereotype.Service;
 
 import java.util.stream.Collectors;
+/**
+ * @author : [dou427]
+ * @description : grpc配置服务实现类
+ */
 
 @Service
 @Slf4j
