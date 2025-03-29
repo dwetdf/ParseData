@@ -189,4 +189,39 @@ public class RadarServiceImpl extends RadarServiceGrpc.RadarServiceImplBase {
             responseObserver.onError(e);
         }
     }
+
+    @Override
+    public void getTargets(DeviceId request, StreamObserver<Response> responseObserver) {
+        try {
+            String deviceId = request.getDeviceId();
+            if (deviceId == null || deviceId.isEmpty()) {
+                responseObserver.onNext(Response.newBuilder()
+                    .setSuccess(false)
+                    .setMessage("Device ID cannot be empty")
+                    .build());
+                responseObserver.onCompleted();
+                return;
+            }
+
+            RadarDevice device = deviceManager.getRadarDevice(deviceId);
+            if (device == null) {
+                responseObserver.onNext(Response.newBuilder()
+                    .setSuccess(false)
+                    .setMessage("Device not found: " + deviceId)
+                    .build());
+                responseObserver.onCompleted();
+                return;
+            }
+
+            ResponseDTO response = device.getTarget();
+            responseObserver.onNext(Response.newBuilder()
+                .setSuccess(response.getOk())
+                .setMessage(String.valueOf(response.getData()))
+                .build());
+            responseObserver.onCompleted();
+        } catch (Exception e) {
+            log.error("Error getting radar targets", e);
+            responseObserver.onError(e);
+        }
+    }
 } 

@@ -20,12 +20,15 @@ import java.net.DatagramSocket;
 import java.net.DatagramPacket;
 import java.net.InetAddress;
 import org.datacenter.parsedata.device.radar.data.*;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.JsonNode;
 
 @Slf4j
 public class RadarDevice extends AbstractDevice {
     private final String protocolType;
     private final DataForwardStrategy dataForwardStrategy;
     private final ControlRader1 controlRader;
+    private byte[] data; // 添加字段存储最新数据
     
     public RadarDevice(String deviceId, String deviceName, String ipAddress, int port, 
                       String protocolType, DataForwardStrategy dataForwardStrategy) {
@@ -63,6 +66,7 @@ public class RadarDevice extends AbstractDevice {
                 return; // 如果头部无效，直接返回
             }
 
+            this.data = data; // 在处理数据时保存最新数据
             RadarData radarData = parseData(data);
             if (radarData != null) {
                 radarData.setDeviceId(deviceId);
@@ -192,7 +196,26 @@ public class RadarDevice extends AbstractDevice {
             throw new IOException("Failed to send UDP command: " + e.getMessage(), e);
         }
     }
+    public ResponseDTO getTarget() {
+        try {
+            RadarData radarData = parseData(data);
+            if (radarData == null) {
+                return ResponseDTO.error(SystemErrorCode.SYSTEM_ERROR, "No radar data available");
+            }
 
+            ObjectNode jsonData = RadarDataWrapper.wrapRadarData(radarData);
+            JsonNode targetsNode = jsonData.get("targets");
+            
+            if (targetsNode == null) {
+                return ResponseDTO.error(SystemErrorCode.SYSTEM_ERROR, "No targets data available");
+            }
+
+            return ResponseDTO.ok(targetsNode.toString());  // 返回targets数据
+        } catch (Exception e) {
+            log.error("Error extracting targets from radar data", e);
+            return ResponseDTO.error(SystemErrorCode.SYSTEM_ERROR, "Failed to extract targets");
+        }
+    }
     /**
      * 设置待机模式
      */

@@ -12,6 +12,7 @@ package radar;
 service RadarService {
   // 获取雷达设备列表
   rpc GetRadarDevices (common.Empty) returns (DeviceListResponse) {}
+  rpc GetTargets (common.DeviceId) returns (common.Response) {}
   
   // 设置待机模式
   rpc SetStandbyMode (common.DeviceId) returns (common.Response) {}
@@ -67,4 +68,8 @@ message ExitTrackRequest {
   string device_id = 1;
   int32 radar_id = 2;     // 雷达ID
   int32 target_id = 3;    // 目标ID
+}
+// 获取目标列表
+message GetTargetRequest {
+  string device_id = 1;
 }
