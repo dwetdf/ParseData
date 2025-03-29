@@ -11,6 +11,8 @@ import org.datacenter.parsedata.device.AbstractDevice;
 import org.datacenter.parsedata.device.DeviceStatus;
 import org.datacenter.parsedata.device.DeviceType;
 
+import org.datacenter.parsedata.device.radar.RadarData;
+import org.datacenter.parsedata.device.radar.RadarDataWrapper;
 import org.datacenter.parsedata.service.strategy.DataForwardStrategy;
 import org.datacenter.parsedata.udp.UdpData;
 import org.datacenter.parsedata.util.HttpUtils;
@@ -406,5 +408,57 @@ public class ElectricInvestigationDevice extends AbstractDevice {
             log.error("Error querying system config: {}", e.getMessage(), e);
         }
         return ResponseDTO.error(SystemErrorCode.SYSTEM_ERROR, "未获取到系统配置信息");
+    }
+
+    public ResponseDTO getUav() {
+        try {
+            if (token.isEmpty()) {
+                log.warn("Token is empty, attempting to login for device {}", getDeviceId());
+                if (!loginClient()) {
+                    return ResponseDTO.error(SystemErrorCode.SYSTEM_ERROR, "Failed to obtain token");
+
+                }
+            }
+
+            HashMap<String, String> headers = new HashMap<>();
+            headers.put("Authorization", token);
+            
+            String result = HttpUtils.get(apiBaseUrl + "/api/target/Query", headers);
+
+            if (result != null) {
+                JsonNode jsonNode = objectMapper.readTree(result);
+                if (jsonNode.has("success") && jsonNode.get("success").asBoolean()) {
+                    ArrayNode array = (ArrayNode) jsonNode.get("data");
+                    if (array != null) {
+                        return ResponseDTO.ok(array.toString());
+                    }
+                }
+                return ResponseDTO.error(SystemErrorCode.SYSTEM_ERROR, "No UAV data available");
+            } else {
+                if (loginClient()) {
+                    headers.put("Authorization", token);
+                    result = HttpUtils.get(apiBaseUrl + "/api/target/Query", headers);
+                    if (result != null) {
+                        JsonNode jsonNode = objectMapper.readTree(result);
+                        if (jsonNode.has("success") && jsonNode.get("success").asBoolean()) {
+                            ArrayNode array = (ArrayNode) jsonNode.get("data");
+                            if (array != null) {
+                                return ResponseDTO.ok(array.toString());
+                            }
+                        }
+                    }
+                }
+                return ResponseDTO.error(SystemErrorCode.SYSTEM_ERROR, "Failed to get UAV data");
+            }
+        } catch (Exception e) {
+            if (e.getMessage() != null && e.getMessage().contains("401 Unauthorized")) {
+                if (loginClient()) {
+                    return getUav(); // 重试一次
+                }
+                return ResponseDTO.error(SystemErrorCode.SYSTEM_ERROR, "Authentication failed");
+            }
+            log.error("Error getting UAV data for device {}: {}", getDeviceId(), e.getMessage(), e);
+            return ResponseDTO.error(SystemErrorCode.SYSTEM_ERROR, "Error getting UAV data");
+        }
     }
 }

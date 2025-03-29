@@ -4,6 +4,7 @@ import io.grpc.stub.StreamObserver;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.datacenter.parsedata.device.electricInvestigation.ElectricInvestigationDevice;
+import org.datacenter.parsedata.grpc.common.DeviceId;
 import org.datacenter.parsedata.grpc.common.Empty;
 import org.datacenter.parsedata.grpc.common.Response;
 import org.datacenter.parsedata.grpc.uav.*;
@@ -115,6 +116,22 @@ public class UavServiceImpl extends UavServiceGrpc.UavServiceImplBase {
             responseObserver.onCompleted();
         } catch (Exception e) {
             log.error("Error setting attack auto", e);
+            responseObserver.onError(e);
+        }
+    }
+
+    @Override
+    public void getUav(DeviceId request, StreamObserver<Response> responseObserver) {
+        try {
+            ResponseDTO response = getDevice().getUav();
+            
+            responseObserver.onNext(Response.newBuilder()
+                .setSuccess(response.getOk())
+                .setMessage(String.valueOf(response.getData()))
+                .build());
+            responseObserver.onCompleted();
+        } catch (Exception e) {
+            log.error("Error getting UAV data", e);
             responseObserver.onError(e);
         }
     }

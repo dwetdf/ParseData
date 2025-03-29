@@ -12,7 +12,7 @@ package uav;
 service UavService {
   // 获取设备列表
   rpc GetDeviceList (common.Empty) returns (DeviceListResponse) {}
-  
+  rpc GetUav (common.DeviceId) returns (common.Response) {}
   // 获取系统配置
   rpc GetSystemConfig (common.Empty) returns (SystemConfigResponse) {}
   
@@ -54,4 +54,8 @@ message DefenseConfigRequest {
 message AttackAutoRequest {
   string device_id = 1;        // 设备id
   bool is_cancel = 2;          // 是否取消
+}
+// 获取目标列表
+message GetUavRequest {
+  string device_id = 1;
 }
