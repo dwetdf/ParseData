@@ -42,6 +42,7 @@ public class UavServiceImpl extends UavServiceGrpc.UavServiceImplBase {
 
             if (response.getData() != null) {
                 for (JsonNode device : response.getData()) {
+                    System.out.println(device.toString());
                     DeviceInfo deviceInfo = DeviceInfo.newBuilder()
                         .setDeviceId(device.get("deviceId").asText())
                         .setDeviceName(device.get("deviceName").asText())

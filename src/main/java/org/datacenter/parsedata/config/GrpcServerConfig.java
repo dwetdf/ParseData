@@ -11,6 +11,7 @@ import org.datacenter.parsedata.grpcImpl.ConfigServiceImpl;
 import org.datacenter.parsedata.grpcImpl.PhotoelectricServiceImpl;
 import org.datacenter.parsedata.grpcImpl.UavServiceImpl;
 import org.datacenter.parsedata.grpcImpl.RadarServiceImpl;
+import org.datacenter.parsedata.grpcImpl.CameraServiceImpl;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -26,12 +27,14 @@ public class GrpcServerConfig {
     public Server grpcServer(ConfigServiceImpl configService, 
                            PhotoelectricServiceImpl photoelectricService,
                            UavServiceImpl uavService,
-                           RadarServiceImpl radarService) {
+                           RadarServiceImpl radarService,
+                             CameraServiceImpl cameraService) {
         Server server = ServerBuilder.forPort(grpcServerPort)
                 .addService(((BindableService) configService))
                 .addService(((BindableService) photoelectricService))
                 .addService(((BindableService) uavService))
                 .addService(((BindableService) radarService))
+                .addService(((BindableService) cameraService))
                 .build();
 
         try {
