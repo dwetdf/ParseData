@@ -762,7 +762,9 @@ Received device query request
 ```json
 Method: POST
 URL: http://localhost:9090/uav/getSystemConfig
-Body: {}
+Body: {
+    "device_id": "electric001"
+}
 
 {
     "config": {
@@ -781,6 +783,7 @@ Received query system config request
 Method: POST
 URL: http://localhost:9090/uav/setDefenseConfig
 Body: {
+    "device_id": "electric001",
     "defense_duration": 300,  // 防御持续时间（秒）
     "defense_delay": 5        // 防御延迟（秒）
 }
@@ -792,7 +795,7 @@ Received set defense config request
 Method: POST
 URL: http://localhost:9090/uav/setAttackAuto
 Body: {
-    "device_id": "UAV01",
+    "device_id": "electric001",
     "is_cancel": false       // true表示取消自动攻击，false表示开启自动攻击
 }
 Received stop attack request
@@ -805,7 +808,7 @@ Received start attack request
 Method: POST
 URL: http://localhost:9090/uav/getUAV
 Body: {
-    "device_id": "UAV01"
+    "device_id": "electric001"
 }
 
 {

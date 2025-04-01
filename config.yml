@@ -1,33 +1,33 @@
 ---
 device:
   devices:
-#    - deviceId: "RADAR01"
-#      deviceName: "Radar 1"
-#      deviceType: "RADAR"
-#      ipAddress: "127.0.0.1"
-#      port: 8100
-#      protocolType: "Protocol1"
-#      mainStreamUrl: null
-#      visibleLightUrl: null
-#      username: null
-#      password: null
-#      apiBaseUrl: null
+    - deviceId: "RADAR01"
+      deviceName: "Radar 1"
+      deviceType: "RADAR"
+      ipAddress: "127.0.0.1"
+      port: 8100
+      protocolType: "Protocol1"
+      mainStreamUrl: null
+      visibleLightUrl: null
+      username: null
+      password: null
+      apiBaseUrl: null
 #   - deviceId: "PE02"
 #     deviceName: "光电2号"
 #     deviceType: "PHOTOELECTRIC"
 #     ipAddress: "127.0.0.1"
 #     port: 8192
 #     protocolType: "RTSP"
-#     visibleLightUrl: "rtsp://127.0.0.1:8554/test"
-    - deviceId: "electric001"
-      deviceName: "Electric Investigation Station 1"
-      deviceType: "ELECTRIC_INVESTIGATION"
-      ipAddress: "127.0.0.1"
-      port: 9003
-      protocolType: "HTTP"
-      username: "websuper"
-      password: "ddp123&*("
-      apiBaseUrl: "http://127.0.0.1:9003"
+##     visibleLightUrl: "rtsp://127.0.0.1:8554/test"
+#    - deviceId: "electric001"
+#      deviceName: "Electric Investigation Station 1"
+#      deviceType: "ELECTRIC_INVESTIGATION"
+#      ipAddress: "127.0.0.1"
+#      port: 9003
+#      protocolType: "HTTP"
+#      username: "websuper"
+#      password: "ddp123&*("
+#      apiBaseUrl: "http://127.0.0.1:9003"
 #    - deviceId: "camera002"
 #      deviceName: "Panoramic Camera 2"
 #      deviceType: "CAMERA"
