@@ -721,7 +721,23 @@ AA 55 02 FF 00 00 00 00 AA 00 00 00 06 15 22 22
 00 00 00 00 00 00 00 00 F7 00 
 ```
 
-## **电侦设备grpc测试**
+   6.获取雷达无人机数据(GetTargets):
+
+```json
+Method: POST
+URL: http://localhost:9090/radar/getTargets
+Body: {
+    "device_id": "RADAR01"
+}
+{
+    "success": true,
+    "message": "[{\"targetId\":1000,\"snr\":16.107412338256836,\"range\":100.0,\"speed\":662.9223022460938,\"altitude\":2846.87060546875,\"targetLat\":39.97253375170594,\"targetLon\":116.35492779366328,\"createTime\":\"2025-03-29T17:21:30.010\"},{\"targetId\":1001,\"snr\":23.602222442626953,\"range\":127.42228698730469,\"speed\":261.7322082519531,\"altitude\":3073.70703125,\"targetLat\":39.93183135771095,\"targetLon\":116.37691655706487,\"createTime\":\"2025-03-29T17:21:30.010\"},{\"targetId\":1002,\"snr\":21.336238861083984,\"range\":138.69219970703125,\"speed\":508.6220397949219,\"altitude\":9906.578125,\"targetLat\":39.94087502984684,\"targetLon\":116.33012649377221,\"createTime\":\"2025-03-29T17:21:30.010\"}]"
+}
+```
+
+
+
+## 电侦设备grpc测试**
 
 1. 获取设备列表 (GetDeviceList):
 ```json
@@ -782,3 +798,18 @@ Body: {
 Received stop attack request
 Received start attack request
 ```
+
+  5.获取无人机数据 (getUav):
+
+```json
+Method: POST
+URL: http://localhost:9090/uav/getUAV
+Body: {
+    "device_id": "UAV01"
+}
+
+{
+    "success": true,
+    "message": "[{\"id\":\"4f880a7a-1941-4863-b349-4815773da322\",\"rawID\":\"000194\",\"realID\":\"000194\",\"type\":\"drone\",\"finder\":\"\",\"isRemoteID\":false,\"detectCounter\":66,\"model\":\"Mavic 3 / DJI FPV (Wideband)\",\"freq\":\"5.8GHz\",\"threat\":100,\"iconUrl\":\"zk/mavic3_djifpv.png\",\"seenTimes\":13,\"lon\":116.40145508788993,\"lat\":39.89020053620603,\"alt\":128.15236595172698,\"rcLon\":116.39662250371389,\"rcLat\":39.883145910968686,\"canSmartAttack\":false,\"isSmartAttack\":false,\"whiteListable\":true,\"whiteListName\":\"\",\"detectTime\":\"1970-05-03T10:52:48.6978134+08:00\",\"updateTime\":\"1970-05-03T10:52:52.7086498+08:00\",\"protocol\":\"DJI Ocusync 3.0 FPV\",\"sharedNames\":[{\"iconUrl\":\"zk/dji_fpv.png\",\"name\":\"DJI FPV\"},{\"iconUrl\":\"zk/mavic_air_2s.png\",\"name\":\"Mavic Air 2s\"},{\"iconUrl\":\"zk/mavic3.png\",\"name\":\"Mavic 3\"},{\"iconUrl\":\"zk/avata.png\",\"name\":\"AVATA\"},{\"iconUrl\":\"zk/mini3pro.png\",\"name\":\"Mini 3 Pro\"},{\"iconUrl\":\"zk/m30T.png\",\"name\":\"M30T-Drone\"},{\"iconUrl\":\"zk/mavic_3_pro.png\",\"name\":\"Mavic 3 Pro\"}],\"details\":[{\"targetID\":\"4f880a7a-1941-4863-b349-4815773da322\",\"deviceID\":\"SF7000013043\",\"deviceName\":\"\",\"deviceLon\":98.48536,\"deviceLat\":25.022904,\"finder\":\"\",\"detectCounter\":66,\"azimuth\":273,\"distance\":10874116,\"updateTime\":\"1970-05-03T10:52:52.7088838+08:00\"}],\"canIgnore\":false,\"isIgnored\":false,\"canPTZTo\":false},{\"id\":\"d9d93f8a-275c-481e-8dec-8dc0883bb018\",\"rawID\":\"000002\",\"realID\":\"000002\",\"type\":\"rc\",\"finder\":\"\",\"isRemoteID\":false,\"detectCounter\":37,\"model\":\"DJI FPV / DJI RC PRO\",\"freq\":\"2.4GHz\",\"threat\":100,\"iconUrl\":\"zk/dji_fpv_pro_rc.png\",\"seenTimes\":14,\"lon\":116.3638540602327,\"lat\":39.89402593380396,\"alt\":409.2425031391084,\"rcLon\":116.36885278748908,\"rcLat\":39.899764196586226,\"canSmartAttack\":false,\"isSmartAttack\":false,\"whiteListable\":true,\"whiteListName\":\"\",\"detectTime\":\"1970-05-03T10:52:50.6457
+```
+

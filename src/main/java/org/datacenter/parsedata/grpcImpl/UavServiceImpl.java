@@ -24,46 +24,41 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 public class UavServiceImpl extends UavServiceGrpc.UavServiceImplBase {
     private final DeviceManager deviceManager;
 
-    private ElectricInvestigationDevice getDevice() {
-        var devices = deviceManager.getElectricInvestigationDevices();
-        if (devices.isEmpty()) {
-            throw new IllegalStateException("No Electric Investigation device available");
-        }
-        return devices.get(0);
-    }
 
     @Override
-    public void getDeviceList(Empty request, StreamObserver<DeviceListResponse> responseObserver) {
+    public void getElectricInvestigationDevices(Empty request, StreamObserver<DeviceListResponse> responseObserver) {
         try {
-            ResponseDTO<ArrayNode> response = getDevice().getDeviceList();
-            
-            DeviceListResponse.Builder builder = DeviceListResponse.newBuilder()
-                .setSuccess(response.getOk())
-                .setMessage(response.getMsg());
-
-            if (response.getData() != null) {
-                for (JsonNode device : response.getData()) {
-                    System.out.println(device.toString());
-                    DeviceInfo deviceInfo = DeviceInfo.newBuilder()
-                        .setDeviceId(device.get("deviceId").asText())
-                        .setDeviceName(device.get("deviceName").asText())
-                        .build();
-                    builder.addDevices(deviceInfo);
-                }
-            }
-
+            var devices = deviceManager.getElectricInvestigationDevices();
+            var builder = DeviceListResponse.newBuilder();
+            devices.forEach(device -> {
+                DeviceInfo deviceInfo = DeviceInfo.newBuilder()
+                    .setDeviceId(device.getDeviceId())
+                    .setDeviceName(device.getDeviceName())
+                    .build();
+                builder.addDevices(deviceInfo);
+            });
             responseObserver.onNext(builder.build());
             responseObserver.onCompleted();
         } catch (Exception e) {
-            log.error("Error getting device list", e);
+            log.error("Error getting electric devices", e);
             responseObserver.onError(e);
         }
     }
 
     @Override
-    public void getSystemConfig(Empty request, StreamObserver<SystemConfigResponse> responseObserver) {
+    public void getSystemConfig(DeviceId request, StreamObserver<SystemConfigResponse> responseObserver) {
         try {
-            ResponseDTO<JsonNode> response = getDevice().querySystemConfig();
+            ElectricInvestigationDevice device = deviceManager.getElectricInvestigationDevice(request.getDeviceId());
+            if (device == null) {
+                responseObserver.onNext(SystemConfigResponse.newBuilder()
+                    .setSuccess(false)
+                    .setMessage("Device not found")
+                    .build());
+                responseObserver.onCompleted();
+                return;
+            }
+            
+            ResponseDTO<JsonNode> response = device.querySystemConfig();
             
             SystemConfigResponse.Builder builder = SystemConfigResponse.newBuilder()
                 .setSuccess(response.getOk())
@@ -77,7 +72,7 @@ public class UavServiceImpl extends UavServiceGrpc.UavServiceImplBase {
             responseObserver.onNext(builder.build());
             responseObserver.onCompleted();
         } catch (Exception e) {
-            log.error("Error getting system config", e);
+            log.error("Error getting system config for device {}: {}", request.getDeviceId(), e.getMessage(), e);
             responseObserver.onError(e);
         }
     }
@@ -85,7 +80,17 @@ public class UavServiceImpl extends UavServiceGrpc.UavServiceImplBase {
     @Override
     public void setDefenseConfig(DefenseConfigRequest request, StreamObserver<Response> responseObserver) {
         try {
-            ResponseDTO response = getDevice().setDefenseConfig(
+            ElectricInvestigationDevice device = deviceManager.getElectricInvestigationDevice(request.getDeviceId());
+            if (device == null) {
+                responseObserver.onNext(Response.newBuilder()
+                    .setSuccess(false)
+                    .setMessage("Device not found")
+                    .build());
+                responseObserver.onCompleted();
+                return;
+            }
+
+            ResponseDTO response = device.setDefenseConfig(
                 request.getDefenseDuration(),
                 request.getDefenseDelay()
             );
@@ -96,7 +101,7 @@ public class UavServiceImpl extends UavServiceGrpc.UavServiceImplBase {
                 .build());
             responseObserver.onCompleted();
         } catch (Exception e) {
-            log.error("Error setting defense config", e);
+            log.error("Error setting defense config for device {}: {}", request.getDeviceId(), e.getMessage(), e);
             responseObserver.onError(e);
         }
     }
@@ -104,7 +109,17 @@ public class UavServiceImpl extends UavServiceGrpc.UavServiceImplBase {
     @Override
     public void setAttackAuto(AttackAutoRequest request, StreamObserver<Response> responseObserver) {
         try {
-            ResponseDTO response = getDevice().setAttackAuto(
+            ElectricInvestigationDevice device = deviceManager.getElectricInvestigationDevice(request.getDeviceId());
+            if (device == null) {
+                responseObserver.onNext(Response.newBuilder()
+                    .setSuccess(false)
+                    .setMessage("Device not found")
+                    .build());
+                responseObserver.onCompleted();
+                return;
+            }
+
+            ResponseDTO response = device.setAttackAuto(
                 request.getDeviceId(),
                 String.valueOf(request.getIsCancel())
             );
@@ -115,7 +130,7 @@ public class UavServiceImpl extends UavServiceGrpc.UavServiceImplBase {
                 .build());
             responseObserver.onCompleted();
         } catch (Exception e) {
-            log.error("Error setting attack auto", e);
+            log.error("Error setting attack auto for device {}: {}", request.getDeviceId(), e.getMessage(), e);
             responseObserver.onError(e);
         }
     }
@@ -123,7 +138,17 @@ public class UavServiceImpl extends UavServiceGrpc.UavServiceImplBase {
     @Override
     public void getUav(DeviceId request, StreamObserver<Response> responseObserver) {
         try {
-            ResponseDTO response = getDevice().getUav();
+            ElectricInvestigationDevice device = deviceManager.getElectricInvestigationDevice(request.getDeviceId());
+            if (device == null) {
+                responseObserver.onNext(Response.newBuilder()
+                    .setSuccess(false)
+                    .setMessage("Device not found")
+                    .build());
+                responseObserver.onCompleted();
+                return;
+            }
+
+            ResponseDTO response = device.getUav();
             
             responseObserver.onNext(Response.newBuilder()
                 .setSuccess(response.getOk())
@@ -131,7 +156,7 @@ public class UavServiceImpl extends UavServiceGrpc.UavServiceImplBase {
                 .build());
             responseObserver.onCompleted();
         } catch (Exception e) {
-            log.error("Error getting UAV data", e);
+            log.error("Error getting UAV data for device {}: {}", request.getDeviceId(), e.getMessage(), e);
             responseObserver.onError(e);
         }
     }
