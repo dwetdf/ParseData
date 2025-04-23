@@ -5,6 +5,7 @@ import org.datacenter.parsedata.device.*;
 import org.datacenter.parsedata.device.radar.RadarDevice;
 import org.datacenter.parsedata.device.camera.PanoramicCameraDevice;
 import org.datacenter.parsedata.device.photoelectric.PhotoelectricDevice;
+import org.datacenter.parsedata.device.talent.TalentDevice;
 import org.springframework.stereotype.Component;
 import org.datacenter.parsedata.service.strategy.DataForwardStrategy;
 import org.datacenter.parsedata.device.electricInvestigation.ElectricInvestigationDevice;
@@ -66,6 +67,8 @@ public class DeviceFactory {
                                                         dataForwardStrategy);
             case ELECTRIC_INVESTIGATION -> new ElectricInvestigationDevice(deviceId, deviceName, ipAddress, port,
                     streamUrls[0], streamUrls[1], streamUrls[2], dataForwardStrategy);
+            case TALENT -> new TalentDevice(deviceId, deviceName, ipAddress, port,
+                    protocolType, streamUrls[0],dataForwardStrategy);
         };
     }
 } 

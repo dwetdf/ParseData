@@ -10,6 +10,7 @@ import org.datacenter.parsedata.service.strategy.DataForwardStrategy;
 import org.datacenter.parsedata.device.photoelectric.PhotoelectricDevice;
 import org.datacenter.parsedata.device.camera.PanoramicCameraDevice;
 import org.datacenter.parsedata.device.electricInvestigation.ElectricInvestigationDevice;
+import org.datacenter.parsedata.device.talent.TalentDevice;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -102,7 +103,17 @@ public class DeviceManager {
                 .map(device -> (RadarDevice) device)
                 .collect(Collectors.toList());
     }
-
+    /**
+     * 获取所有诱骗设备
+     *
+     * @return 诱骗设备列表
+     */
+    public List<TalentDevice> getTalentDevices() {
+        return deviceMap.values().stream()
+                .filter(device -> device instanceof TalentDevice)
+                .map(device -> (TalentDevice) device)
+                .collect(Collectors.toList());
+    }
     public List<PhotoelectricDevice> getPhotoelectricDevices() {
         return deviceMap.values().stream()
             .filter(device -> device instanceof PhotoelectricDevice)
@@ -154,5 +165,22 @@ public class DeviceManager {
             return (RadarDevice) device;
         }
         throw new IllegalArgumentException("Device not found or not a radar device: " + deviceId);
+    }
+
+
+
+    /**
+     * 获取指定ID的诱骗设备
+     * 
+     * @param deviceId 设备ID
+     * @return 诱骗设备对象，如果不存在或类型不匹配则返回null
+     */
+    public TalentDevice getTalentDevice(String deviceId) {
+        AbstractDevice device = deviceMap.get(deviceId);
+        if (device instanceof TalentDevice) {
+            return (TalentDevice) device;
+        }
+        log.warn("Device with ID {} not found or not a talent device", deviceId);
+        return null;
     }
 } 

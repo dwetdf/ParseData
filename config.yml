@@ -4,34 +4,41 @@ device:
     - deviceId: "RADAR01"
       deviceName: "Radar 1"
       deviceType: "RADAR"
-      ipAddress: "127.0.0.1"
-      port: 8100
+      ipAddress: "192.168.1.3"
+      port: 6000
       protocolType: "Protocol1"
       mainStreamUrl: null
       visibleLightUrl: null
       username: null
       password: null
       apiBaseUrl: null
-#   - deviceId: "PE02"
-#     deviceName: "光电2号"
-#     deviceType: "PHOTOELECTRIC"
-#     ipAddress: "127.0.0.1"
-#     port: 8192
-#     protocolType: "RTSP"
-##     visibleLightUrl: "rtsp://127.0.0.1:8554/test"
-#    - deviceId: "electric001"
-#      deviceName: "Electric Investigation Station 1"
-#      deviceType: "ELECTRIC_INVESTIGATION"
-#      ipAddress: "127.0.0.1"
-#      port: 9003
-#      protocolType: "HTTP"
-#      username: "websuper"
-#      password: "ddp123&*("
-#      apiBaseUrl: "http://127.0.0.1:9003"
-#    - deviceId: "camera002"
-#      deviceName: "Panoramic Camera 2"
-#      deviceType: "CAMERA"
-#      ipAddress: "127.0.0.1"
-#      port: 8554
-#      protocolType: "RTSP"
-#      mainStreamUrl: "rtsp://127.0.0.1:8554/test"
+    - deviceId: "PE02"
+      deviceName: "光电2号"
+      deviceType: "PHOTOELECTRIC"
+      ipAddress: "200.99.99.2"
+      port: 0x3000
+      protocolType: "UDP"
+      visibleLightUrl: "rtsp://200.99.99.31:554/cm2_1"
+    - deviceId: "SF1311013073"
+      deviceName: "Electric Investigation Station 1"
+      deviceType: "ELECTRIC_INVESTIGATION"
+      ipAddress: "192.168.10.188"
+      port: 8081
+      protocolType: "HTTP"
+      username: "websuper"
+      password: "123456"
+      apiBaseUrl: "http://192.168.10.188:8081"
+    - deviceId: "camera002"
+      deviceName: "Panoramic Camera 2"
+      deviceType: "CAMERA"
+      ipAddress: "192.168.10.2"
+      port: 554
+      protocolType: "RTSP"
+      mainStreamUrl: "rtsp://192.168.10.2:554/ch1"
+    - deviceId: "talent001"
+      deviceName: "talent1"
+      deviceType: "TALENT"
+      ipAddress: "192.168.10.85"
+      port: 8848
+      protocolType: "HTTP"
+      apiBaseUrl: "http://192.168.10.85:8848"

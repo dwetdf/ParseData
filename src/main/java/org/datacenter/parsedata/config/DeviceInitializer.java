@@ -50,6 +50,9 @@ public class DeviceInitializer {
                         device.getPassword(),
                             device.getApiBaseUrl()
                     };
+                    case TALENT -> streamUrls = new String[]{
+                            device.getApiBaseUrl()
+                    };
                 }
                 
                 deviceManager.addDevice(

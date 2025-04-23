@@ -1,6 +1,7 @@
 package org.datacenter.parsedata.device.electricInvestigation;
 
 
+import com.alibaba.fastjson.JSONObject;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -63,6 +64,39 @@ public class ElectricInvestigationDevice extends AbstractDevice {
             try {
                 log.info("Connection attempt {} of {} for device: {}", 
                         connectionAttempt, MAX_CONNECTION_ATTEMPTS, getDeviceId());
+                log.info("Connecting to {} at {}:{} with username: {}", getDeviceName(), ipAddress, port, username);
+                
+                // Test basic server availability instead of using a ping endpoint
+                try {
+                    // Just check if the base URL is responding, don't expect a specific endpoint
+                    log.info("Testing if server is available at {}", apiBaseUrl);
+                    boolean serverAvailable = false;
+                    
+                    try {
+                        // Try the root path
+                        HttpUtils.get(apiBaseUrl, null, 1);
+                        serverAvailable = true;
+                    } catch (Exception e) {
+                        // If root path fails, a 404 is actually good - it means server is responding
+                        if (e.getMessage() != null && e.getMessage().contains("404")) {
+                            log.info("Server at {} is responding (returned 404 which is expected)", apiBaseUrl);
+                            serverAvailable = true;
+                        } else {
+                            log.warn("Server availability test failed: {}", e.getMessage());
+                        }
+                    }
+                    
+                    if (!serverAvailable) {
+                        log.error("Server at {} is not available, skipping login attempts", apiBaseUrl);
+                        throw new Exception("Server not available");
+                    }
+                    
+                } catch (Exception e) {
+                    if (!(e.getMessage() != null && e.getMessage().contains("404"))) {
+                        log.warn("Basic connectivity test failed: {}", e.getMessage());
+                        throw e; // Re-throw if it's not a 404
+                    }
+                }
                 
                 boolean loginSuccess = false;
                 for (int loginAttempt = 1; loginAttempt <= MAX_LOGIN_ATTEMPTS && !loginSuccess; loginAttempt++) {
@@ -115,23 +149,36 @@ public class ElectricInvestigationDevice extends AbstractDevice {
             Map<String, String> params = new HashMap<>();
             params.put("user", username);
             params.put("pass", password);
+            log.info("无线设备正在连接中。。。");
+            log.info("Attempting to connect to: {} with username: {}", apiBaseUrl + "/api/login", username);
             
-            String result = HttpUtils.get(HttpUtils.append(apiBaseUrl + "/api/login", params, null, false), 
+            String result = HttpUtils.get(HttpUtils.append(apiBaseUrl + "/api/login", params, null, false),
                                         null, MAX_LOGIN_ATTEMPTS);
+            log.info("Login API response: {}", result);
+            
             if (result != null) {
-                JsonNode jsonNode = objectMapper.readTree(result);
-                if (jsonNode.has("success") && jsonNode.get("success").asBoolean()) {
-                    token = jsonNode.get("data").asText();
+                JSONObject jsonObject = JSONObject.parseObject(result);
+                if (jsonObject.containsKey("success") && jsonObject.getBooleanValue("success")){
+                    token = "Bearer "+jsonObject.getString("data");
+                    log.info("无线设备连接完成。。。");
                     log.info("Login successful for device {}, received token: {}", getDeviceId(), token);
                     return true;
                 } else {
-                    log.warn("Login failed for device {}, server response: {}", getDeviceId(), result);
+                    log.error("Authentication failed for device {}. Error message: {}", 
+                            getDeviceId(), 
+                            jsonObject.containsKey("message") ? jsonObject.getString("message") : "Unknown error");
+                    log.warn("Please verify username '{}' and password are correct for connection to {}", 
+                            username, apiBaseUrl);
+                    log.warn("Login failed for device {}, response indicates failure: {}", getDeviceId(), jsonObject);
                 }
             } else {
                 log.warn("Login failed for device {}, received null response", getDeviceId());
             }
         } catch (Exception e) {
             log.error("Login failed for device {}: {}", getDeviceId(), e.getMessage(), e);
+            if (e.getCause() != null) {
+                log.error("Caused by: {}", e.getCause().getMessage());
+            }
         }
         return false;
     }

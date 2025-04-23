@@ -224,7 +224,7 @@ public class PhotoelectricServiceImpl extends PhotoelectricServiceGrpc.Photoelec
     public void manipulate(ManipulateCommand request, StreamObserver<Response> responseObserver) {
         try {
             PhotoelectricDevice device = getPhotoelectricDevice(request.getDeviceId());
-            device.manipulate(request.getType(), request.getIsLongPress());
+            device.manipulate(request.getType(), request.getPressType());
             responseObserver.onNext(Response.newBuilder().setSuccess(true).build());
             responseObserver.onCompleted();
         } catch (Exception e) {
@@ -267,6 +267,8 @@ public class PhotoelectricServiceImpl extends PhotoelectricServiceGrpc.Photoelec
             handleError(responseObserver, "Error setting IR polarity", e);
         }
     }
+
+
 
     private PhotoelectricDevice getPhotoelectricDevice(String deviceId) {
         return deviceManager.getPhotoelectricDevice(deviceId);

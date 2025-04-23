@@ -43,21 +43,20 @@ public class ControlRader1 {
         // 帧内容长度 (4字节)
         buffer.putInt(content != null ? content.length : 0);
         
-        // 雷达标识 (1字节) 0x06-0x08
-        buffer.put((byte)0x06);
         
-        // 协议主版本号 (1字节) V1.5
-        buffer.put((byte)0x15);
         
         // 帧内容
         if (content != null) {
             buffer.put(content);
         }
-        
-        // 校验和 (1字节)
-        buffer.put(calculateChecksum(buffer.array()));
+        // 雷达标识和协议版本号都设为0x00
+        buffer.put((byte)0x00);  // 雷达标识
+        buffer.put((byte)0x00);  // 协议版本号
+        // 校验和
+        byte[] data = buffer.array();
+        data[data.length - 1] = calculateChecksum(data);
 
-        return buffer.array();
+        return data;
     }
 
     /**
@@ -69,8 +68,8 @@ public class ControlRader1 {
         
         // 模式类型
         content.put(MODE_STANDBY);
-        // 雷达前端数目(1-4)
-        content.put((byte)1);
+        // 雷达前端数目设为0
+        content.put((byte)0);
         // 填充剩余字节
         while (content.hasRemaining()) {
             content.put((byte)0);
@@ -80,77 +79,127 @@ public class ControlRader1 {
     }
 
     /**
-     * 生成搜索模式命令
+     * 生成搜索模式命令 - 按照协议文档完善参数
      */
     public byte[] generateSearchModeCommand(
-            byte radarCount,      // 雷达前端数目(1-4)
-            byte[] radarIds,      // 雷达前端ID数组
-            byte[] frequencies,   // 频点数组(0-20)
-            byte[] controls,      // 波控收发控制
-            double[] longitudes,  // 经度数组
-            double[] latitudes,   // 纬度数组
-            double[] altitudes,   // 高度数组
-            byte[] modes         // 模式数组(0x00:对空,0x11:对地)
+            byte radarCount,                    // 1.雷达前端数目(1-4)
+            byte[] radarIds,                    // 2.雷达前端ID数组
+            byte[] frequencies,                 // 3.频点数组
+            byte[] controls,                    // 4.收发控制数组(1:收发同时工作, 2:只收工作, 3:只发工作)
+            double detectionRange,                 // 5.雷达侦测里程(km)
+            int[] heightLimitsLowNear,          // 6.高度下限数组（距离小于3km）
+            int[] heightLimitsLowFar,           // 7.高度下限数组（距离大于3km）
+            int[] heightLimitsHigh,             // 8.高度上限数组
+            double[] speedLimitsHigh,           // 9.速度上限数组(m/s)
+            double[] speedLimitsLow,            // 10.速度下限数组(m/s)
+            int[] distanceLimitsHigh,           // 11.距离上限数组
+            int[] distanceLimitsLow,            // 12.距离下限数组
+            double[] azimuthOffsets,            // 13.方位补偿数组
+            double[] pitchOffsets,              // 14.俯仰补偿数组
+            double[] distanceOffsets,           // 15.距离补偿数组
+            double[] longitudes,                // 16.经度数组
+            double[] latitudes,                 // 17.纬度数组
+            double[] altitudes,                 // 18.高度数组
+            double[] installPitchAngles,        // 19.阵面安装仰角数组
+            double[] installRollAngles,         // 20.阵面安装横滚角数组
+            double northCalibrationAngle        // 21.校北角
     ) {
-        ByteBuffer content = ByteBuffer.allocate(407); // 75*4+107
+        // 根据协议文档，命令帧总长度为407字节
+        ByteBuffer content = ByteBuffer.allocate(407);
         content.order(ByteOrder.LITTLE_ENDIAN);
 
         // 模式类型
         content.put(MODE_SEARCH);
         // 雷达前端数目
         content.put(radarCount);
+        content.put((byte)0x00);  // 保留字节
+
+        // 雷达侦测里程设置
+        content.putShort((short)detectionRange); // 假设使用2字节表示
+
+        // 校北角
+        putFloat(content, (float)northCalibrationAngle);
 
         // 为每个雷达前端填充数据
         for (int i = 0; i < radarCount; i++) {
-            // 雷达前端ID
-            content.put(radarIds[i]);
-            // 频点
-            content.put(frequencies[i]);
-            // 波控收发控制
-            content.put(controls[i]);
-            // 备用字节
-            content.put((byte)0);
+            // 1. 雷达前端ID和基本配置
+            content.put(radarIds[i]);                 // 雷达前端ID
+            content.put(frequencies[i]);              // 频点
+            content.put(controls[i]);                 // 收发控制
             
-            // 静默区角度等参数设为无效
-            for (int j = 0; j < 4; j++) {
-                content.putShort((short)0x7FFF);
+            // 2. 位置信息
+            putDouble(content, longitudes[i]);        // 经度
+            putDouble(content, latitudes[i]);         // 纬度
+            putDouble(content, altitudes[i]);         // 高度
+            
+            // 3. 高度限制
+            content.putInt(heightLimitsLowNear[i]);   // 高度下限(<3km)
+            content.putInt(heightLimitsLowFar[i]);    // 高度下限(>=3km)
+            content.putInt(heightLimitsHigh[i]);      // 高度上限
+            
+            // 4. 速度限制
+            putFloat(content, (float)speedLimitsHigh[i]);  // 速度上限
+            putFloat(content, (float)speedLimitsLow[i]);   // 速度下限
+            
+            // 5. 距离限制
+            content.putInt(distanceLimitsHigh[i]);    // 距离上限
+            content.putInt(distanceLimitsLow[i]);     // 距离下限
+            
+            // 6. 补偿参数
+            putFloat(content, (float)azimuthOffsets[i]);   // 方位补偿
+            putFloat(content, (float)pitchOffsets[i]);     // 俯仰补偿
+            putFloat(content, (float)distanceOffsets[i]);  // 距离补偿
+            
+            // 7. 安装角度
+            putFloat(content, (float)installPitchAngles[i]); // 阵面安装仰角
+            putFloat(content, (float)installRollAngles[i]);  // 阵面安装横滚角
+            
+            // 8. 预留字段，填充0
+            // 计算每个雷达前端已使用的字节数，确保每个雷达配置区域大小一致
+            // 基本配置(3) + 位置(24) + 高度限制(12) + 速度限制(8) + 距离限制(8) + 补偿参数(12) + 安装角度(8)
+            int usedBytes = 3 + 24 + 12 + 8 + 8 + 12 + 8; // 总共75字节
+            int remainingBytes = 78 - usedBytes;  // 每个雷达配置区域总共78字节
+            
+            // 填充预留字节
+            for (int j = 0; j < remainingBytes; j++) {
+                content.put((byte)0x00);
             }
             
-            // 补偿参数
-            content.putShort((short)0); // 距离补偿
-            content.putShort((short)0); // 方位角补偿
-            content.putShort((short)0); // 俯仰角补偿
-            content.putShort((short)0); // 阵面仰角
-            content.putShort((short)0); // 阵面横滚角
+            // 9. 工作模式 (对空:0x00, 对地:0x11)
+            // 根据协议内容，可能需要根据高度或其他参数确定
+            byte mode = (byte)0x00;  // 默认对空
+            content.put(mode);
             
-            // 备用12字节
-            content.put(new byte[12]);
-            
-            // GPS信息
-            content.putDouble(longitudes[i]);
-            content.putDouble(latitudes[i]);
-            content.putDouble(altitudes[i]);
-            
-            // 模式
-            content.put(modes[i]);
-            
-            // 备用16字节
-            content.put(new byte[16]);
+            // 10. 填充保留字段
+            for (int j = 0; j < 16; j++) {
+                content.put((byte)0x00);
+            }
         }
 
-        // 填充剩余字节
+        // 填充剩余字节为0
         while (content.hasRemaining()) {
-            content.put((byte)0);
+            content.put((byte)0x00);
         }
 
+        // 生成完整命令帧
         return generateCommandFrame(CMD_MODE, content.array());
+    }
+
+    // 辅助方法：将double值放入ByteBuffer
+    private void putDouble(ByteBuffer buffer, double value) {
+        buffer.putDouble(value);
+    }
+
+    // 辅助方法：将float值放入ByteBuffer
+    private void putFloat(ByteBuffer buffer, float value) {
+        buffer.putFloat(value);
     }
 
     /**
      * 计算校验和
      */
     private byte calculateChecksum(byte[] data) {
-        byte sum = 0;
+        byte sum = 1;
         for (int i = 0; i < data.length - 1; i++) {
             sum += data[i];
         }
@@ -185,6 +234,11 @@ public class ControlRader1 {
             content.putFloat(target.getPitch());    // 俯仰
             content.putFloat(target.getHeight());   // 高度
             content.putFloat(target.getVelocity()); // 速度
+        }
+
+        // 填充剩余字节为0
+        while (content.hasRemaining()) {
+            content.put((byte)0);
         }
 
         return generateCommandFrame(CMD_TRACK, content.array());

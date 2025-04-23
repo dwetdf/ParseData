@@ -60,8 +60,8 @@ public class ControlToGd {
             ControlToGd.messageFrameNumberAuto = 0;
         }
         this.messageFrameNumber = PhotoElectronicByteUtil.intToBytes(ControlToGd.messageFrameNumberAuto++);
-        // 控制字1
-        this.controlWord1 = intToBytes(0x0810);
+        // 控制字1 - 原来为0x0810，现在修改为0x8810，确保伺服开机
+        this.controlWord1 = intToBytes(0x8810);
         // 控制字2
         this.controlWord2 = intToBytes(0x0038);
         // 控制字3

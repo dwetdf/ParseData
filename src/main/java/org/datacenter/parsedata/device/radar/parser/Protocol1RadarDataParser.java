@@ -14,6 +14,7 @@ import java.util.List;
 @Slf4j
 public class Protocol1RadarDataParser implements RadarDataParserStrategy {
     
+    private static final int FRAME_HEADER_FULL = 0xFF0255AA;  // 修正为实际的字节顺序
     private static final short FRAME_HEADER = (short) 0x55AA;
     private static final short TARGET_INFO = (short) 0xFF02;
 
@@ -28,17 +29,12 @@ public class Protocol1RadarDataParser implements RadarDataParserStrategy {
             ByteBuffer buffer = ByteBuffer.wrap(data);
             buffer.order(ByteOrder.LITTLE_ENDIAN);
 
-            // 解析帧头
-            short frameHeader = buffer.getShort();
-            if (frameHeader != FRAME_HEADER) {
-                log.error("Invalid frame header: 0x{}", String.format("%04X", frameHeader));
-                return null;
-            }
-
-            // 解析标识符
-            short frameFlag = buffer.getShort();
-            if (frameFlag != TARGET_INFO) {
-                log.debug("Not target info frame: 0x{}", String.format("%04X", frameFlag));
+            // 解析完整帧头（4字节）
+            int frameHeaderFull = buffer.getInt();
+            if (frameHeaderFull != FRAME_HEADER_FULL) {
+                log.error("Invalid frame header: 0x{}, expected: 0x{}", 
+                    String.format("%08X", frameHeaderFull),
+                    String.format("%08X", FRAME_HEADER_FULL));
                 return null;
             }
 
@@ -155,5 +151,41 @@ public class Protocol1RadarDataParser implements RadarDataParserStrategy {
             log.error("Error parsing radar data: {}", e.getMessage(), e);
             return null;
         }
+    }
+
+    /**
+     * 解析状态帧并获取俯仰角信息
+     *
+     * @param statusFrame 状态帧的字节数组
+     * @return 俯仰角信息数组（每个雷达前端一个俯仰角）
+     */
+    public static float[] parseStatusFrameAndGetElevationAngles(byte[] statusFrame) {
+        // 状态帧的结构参考协议文档
+        // 假设每个雷达前端的状态信息长度为 297 字节
+        // 俯仰角信息在雷达前端状态信息中的偏移位置为 16 字节（从0开始计数）
+        // 俯仰角数据类型为 float，占用 4 字节
+
+        // 创建ByteBuffer，小端模式
+        ByteBuffer buffer = ByteBuffer.wrap(statusFrame);
+        buffer.order(ByteOrder.LITTLE_ENDIAN);
+
+        // 跳过帧头和其他固定字段，直接定位到雷达前端状态信息
+        // 假设帧头和其他固定字段总长度为 16 字节
+        buffer.position(16);
+
+        // 获取雷达前端数目
+        int frontendCount = buffer.get() & 0xFF; // 读取1字节，雷达前端数目
+
+        float[] elevationAngles = new float[frontendCount];
+
+        // 遍历每个雷达前端的状态信息
+        for (int i = 0; i < frontendCount; i++) {
+            // 跳过前面的字段，直接定位到俯仰角字段
+            buffer.position(buffer.position() + 16); // 俯仰角字段偏移16字节
+            elevationAngles[i] = buffer.getFloat(); // 读取4字节的浮点数
+            buffer.position(buffer.position() + 281); // 跳过当前前端的其余字段
+        }
+
+        return elevationAngles;
     }
 }

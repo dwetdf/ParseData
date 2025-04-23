@@ -104,6 +104,19 @@
             background-color: #6c757d;
             cursor: not-allowed;
         }
+
+        .status-info {
+            margin-top: 10px;
+            padding: 10px;
+            background-color: #f0f0f0;
+            border-radius: 4px;
+            font-size: 14px;
+        }
+
+        .fps-counter {
+            color: #28a745;
+            font-weight: bold;
+        }
     </style>
 </head>
 <body>
@@ -116,6 +129,14 @@
             </select>
             <button id="connectBtn">连接</button>
             <button id="disconnectBtn" disabled>断开</button>
+        </div>
+
+        <div class="status-info">
+            <div>设备ID: <span id="deviceInfo">未连接</span></div>
+            <div>时间戳: <span id="timestamp">--</span></div>
+            <div>FPS: <span id="fpsCounter" class="fps-counter">0</span></div>
+            <div>分辨率: <span id="resolution">--</span></div>
+            <div>连接状态: <span id="connectionStatus">未连接</span></div>
         </div>
 
         <!-- 添加控制面板 -->
@@ -210,6 +231,37 @@
         const deviceSelect = document.getElementById('deviceSelect');
         const connectBtn = document.getElementById('connectBtn');
         const disconnectBtn = document.getElementById('disconnectBtn');
+        const deviceInfo = document.getElementById('deviceInfo');
+        const timestamp = document.getElementById('timestamp');
+        const fpsCounter = document.getElementById('fpsCounter');
+        const resolution = document.getElementById('resolution');
+        const connectionStatus = document.getElementById('connectionStatus');
+        
+        // FPS计算
+        let frameCount = 0;
+        let lastFrameTime = performance.now();
+        let fps = 0;
+        
+        // 设置默认画布大小
+        canvas.width = 640;
+        canvas.height = 480;
+
+        function clearCanvas() {
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
+
+        function updateFPS() {
+            const now = performance.now();
+            const elapsed = now - lastFrameTime;
+            
+            if (elapsed >= 1000) { // 每秒更新一次
+                fps = Math.round((frameCount * 1000) / elapsed);
+                fpsCounter.textContent = fps;
+                frameCount = 0;
+                lastFrameTime = now;
+            }
+        }
 
         function connectWebSocket(deviceId) {
             if (ws) {
@@ -218,33 +270,24 @@
 
             ws = new WebSocket(`ws://${window.location.host}/ws/photoelectric/${deviceId}`);
             
+            // 设置二进制数据类型为ArrayBuffer
+            ws.binaryType = 'arraybuffer';
+            
             ws.onopen = function() {
                 console.log('WebSocket连接已建立');
                 connectBtn.disabled = true;
                 disconnectBtn.disabled = false;
-                enableControls(true);  // 启用所有控制按钮
+                enableControls(true);
+                connectionStatus.textContent = '已连接';
+                connectionStatus.style.color = '#28a745';
             };
 
             ws.onmessage = function(event) {
-                console.log('Received WebSocket message');
-                const data = JSON.parse(event.data);
-                console.log('Parsed data:', data);
-                if (data.image) {
-                    console.log('Got image data, creating Image object');
-                    const img = new Image();
-                    img.onload = function() {
-                        console.log('Image loaded, dimensions:', img.width, 'x', img.height);
-                        if (canvas.width !== img.width || canvas.height !== img.height) {
-                            canvas.width = img.width;
-                            canvas.height = img.height;
-                        }
-                        ctx.drawImage(img, 0, 0);
-                        console.log('Image drawn to canvas');
-                    };
-                    img.onerror = function() {
-                        console.error('Error loading image');
-                    };
-                    img.src = 'data:image/jpeg;base64,' + data.image;
+                // 检查是否为二进制数据
+                if (event.data instanceof ArrayBuffer) {
+                    handleBinaryFrame(event.data);
+                } else {
+                    console.warn('收到非二进制消息:', event.data);
                 }
             };
             
@@ -252,9 +295,118 @@
                 console.log('WebSocket连接已关闭');
                 connectBtn.disabled = false;
                 disconnectBtn.disabled = true;
-                enableControls(false);  // 禁用所有控制按钮
+                enableControls(false);
+                connectionStatus.textContent = '已断开';
+                connectionStatus.style.color = '#dc3545';
+            };
+            
+            ws.onerror = function(error) {
+                console.error('WebSocket错误:', error);
+                connectBtn.disabled = false;
+                disconnectBtn.disabled = true;
+                enableControls(false);
+                connectionStatus.textContent = '连接错误';
+                connectionStatus.style.color = '#dc3545';
             };
         }
+
+        // 处理二进制帧数据
+        function handleBinaryFrame(binaryData) {
+            try {
+                // 将ArrayBuffer转换为DataView以便读取头部信息
+                const dataView = new DataView(binaryData);
+                
+                // 读取时间戳 (前8字节)
+                const timestampValue = Number(dataView.getBigInt64(0, true));
+                
+                // 读取设备ID长度 (第9字节)
+                const deviceIdLength = dataView.getUint8(8);
+                
+                // 读取设备ID (从第10字节开始)
+                let receivedDeviceId = '';
+                for (let i = 0; i < deviceIdLength; i++) {
+                    receivedDeviceId += String.fromCharCode(dataView.getUint8(9 + i));
+                }
+                
+                // 读取宽度和高度 (添加在设备ID后)
+                const widthOffset = 9 + deviceIdLength;
+                const heightOffset = widthOffset + 4;
+                
+                // 使用无符号32位整数读取宽高，防止负值
+                const width = dataView.getUint32(widthOffset, true);
+                const height = dataView.getUint32(heightOffset, true);
+                
+                // 验证宽高是否在合理范围内
+                if (width <= 0 || width > 8192 || height <= 0 || height > 8192) {
+                    console.warn(`收到不合理的分辨率: ${width}x${height}，使用默认值`);
+                    resolution.textContent = "未知";
+                } else {
+                    resolution.textContent = `${width}x${height}`;
+                }
+                
+                // 计算图像数据的起始位置
+                const imageDataOffset = heightOffset + 4;
+                
+                // 提取图像数据
+                const imageData = binaryData.slice(imageDataOffset);
+                
+                // 将二进制图像数据转换为Blob对象
+                const blob = new Blob([imageData], { type: 'image/jpeg' });
+                
+                // 创建URL并显示图像
+                const imageUrl = URL.createObjectURL(blob);
+                
+                // 更新页面上的信息
+                deviceInfo.textContent = receivedDeviceId;
+                
+                // 使用try-catch处理时间戳
+                try {
+                    const date = new Date(timestampValue);
+                    if (!isNaN(date.getTime())) {
+                        timestamp.textContent = date.toLocaleTimeString() + '.' + 
+                            String(date.getMilliseconds()).padStart(3, '0');
+                    } else {
+                        console.warn("无效的时间戳值:", timestampValue);
+                        timestamp.textContent = new Date().toLocaleTimeString();
+                    }
+                } catch (e) {
+                    console.error("时间戳解析错误:", e);
+                    timestamp.textContent = new Date().toLocaleTimeString();
+                }
+                
+                // 加载图像
+                const img = new Image();
+                img.onload = function() {
+                    // 调整画布大小（如果需要）
+                    if (canvas.width !== img.width || canvas.height !== img.height) {
+                        canvas.width = img.width;
+                        canvas.height = img.height;
+                    }
+                    
+                    // 绘制图像
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                    ctx.drawImage(img, 0, 0);
+                    
+                    // 更新帧计数和FPS
+                    frameCount++;
+                    updateFPS();
+                    
+                    // 清理URL对象（防止内存泄漏）
+                    URL.revokeObjectURL(imageUrl);
+                };
+                
+                img.onerror = function(err) {
+                    console.error("图像加载错误:", err);
+                    URL.revokeObjectURL(imageUrl);
+                };
+                
+                img.src = imageUrl;
+            } catch (error) {
+                console.error("处理二进制帧错误:", error, error.stack);
+            }
+        }
+
+        clearCanvas();
 
         // 获取设备列表
         fetch('/api/photoelectric/devices')
@@ -266,6 +418,9 @@
                     option.text = device.deviceName;
                     deviceSelect.appendChild(option);
                 });
+            })
+            .catch(error => {
+                console.error('获取设备列表失败:', error);
             });
 
         connectBtn.onclick = function() {
@@ -413,7 +568,153 @@
             }).catch(error => console.error('错误:', error));
         };
 
-        // 添加其他按钮的事件处理...（按照相同模式实现）
+        document.getElementById('fireOffBtn').onclick = () => {
+            const deviceId = deviceSelect.value;
+            fetch(`/api/photoelectric/${deviceId}/fire-control?isFireOn=false`, {
+                method: 'POST'
+            }).then(response => {
+                if (!response.ok) throw new Error('停火失败');
+                console.log('已停火');
+            }).catch(error => console.error('错误:', error));
+        };
+
+        // 页面关闭时断开连接
+        window.addEventListener('beforeunload', function() {
+            if (ws) {
+                ws.close();
+            }
+        });
+
+        // 键盘方向键控制
+        let keyState = {};
+        let manipulationActive = false;
+
+        // 监听键盘按下事件
+        document.addEventListener('keydown', function(event) {
+            // 只有当设备已连接时才处理键盘事件
+            if (!disconnectBtn.disabled) {
+                // 检查是否为方向键
+                if ([37, 38, 39, 40].includes(event.keyCode)) {
+                    event.preventDefault(); // 阻止滚动
+                    
+                    // 如果这个键之前没有被按下，才发送请求
+                    if (!keyState[event.keyCode]) {
+                        keyState[event.keyCode] = true;
+                        
+                        const deviceId = deviceSelect.value;
+                        let type;
+                        
+                        // 映射键码到操作类型
+                        switch (event.keyCode) {
+                            case 37: type = 1; break; // 左
+                            case 39: type = 2; break; // 右
+                            case 38: type = 3; break; // 上
+                            case 40: type = 4; break; // 下
+                        }
+                        
+                        // 默认使用长按模式
+                        const pressType = 2; // 长按
+                        
+                        manipulationActive = true;
+                        
+                        // 发送操纵请求
+                        fetch(`/api/photoelectric/${deviceId}/manipulate?type=${type}&pressType=${pressType}`, {
+                            method: 'POST'
+                        })
+                        .then(response => {
+                            if (!response.ok) throw new Error('操作失败');
+                            console.log(`方向键操控: ${['左', '右', '上', '下'][type-1]}`);
+                        })
+                        .catch(error => console.error('方向键操控错误:', error));
+                    }
+                }
+            }
+        });
+
+        // 监听键盘释放事件
+        document.addEventListener('keyup', function(event) {
+            // 只有当设备已连接时才处理键盘事件
+            if (!disconnectBtn.disabled) {
+                // 检查是否为方向键
+                if ([37, 38, 39, 40].includes(event.keyCode)) {
+                    event.preventDefault();
+                    
+                    // 更新按键状态
+                    keyState[event.keyCode] = false;
+                    
+                    // 如果有活动的操作，停止它
+                    if (manipulationActive) {
+                        const deviceId = deviceSelect.value;
+                        
+                        // 停止操纵
+                        fetch(`/api/photoelectric/${deviceId}/stop-manipulate`, {
+                            method: 'POST'
+                        })
+                        .then(response => {
+                            if (!response.ok) throw new Error('停止操作失败');
+                            console.log('方向键操控已停止');
+                            manipulationActive = false;
+                        })
+                        .catch(error => console.error('停止操控错误:', error));
+                    }
+                }
+            }
+        });
+
+        // 当窗口失去焦点时，停止所有操作
+        window.addEventListener('blur', function() {
+            if (manipulationActive) {
+                const deviceId = deviceSelect.value;
+                
+                // 停止所有操纵
+                fetch(`/api/photoelectric/${deviceId}/stop-manipulate`, {
+                    method: 'POST'
+                })
+                .then(response => {
+                    if (!response.ok) throw new Error('停止操作失败');
+                    console.log('窗口失焦，操控已停止');
+                    manipulationActive = false;
+                    keyState = {}; // 重置所有键状态
+                })
+                .catch(error => console.error('停止操控错误:', error));
+            }
+        });
+
+        // 添加可视化指示器，方便用户了解当前操控状态
+        const controlInfo = document.createElement('div');
+        controlInfo.innerHTML = '<div>键盘控制：<span id="keyboardControlStatus">未激活</span></div>' +
+                                '<div>方向键操控说明：↑(上) ↓(下) ←(左) →(右)</div>';
+        controlInfo.style.marginTop = '10px';
+        controlInfo.style.padding = '5px';
+        controlInfo.style.backgroundColor = '#e9ecef';
+        controlInfo.style.borderRadius = '4px';
+
+        // 将指示器添加到状态信息下方
+        document.querySelector('.status-info').appendChild(controlInfo);
+
+        // 更新键盘控制状态显示
+        function updateKeyboardControlStatus() {
+            const statusElement = document.getElementById('keyboardControlStatus');
+            if (disconnectBtn.disabled) {
+                statusElement.textContent = '未激活';
+                statusElement.style.color = '#6c757d';
+            } else {
+                statusElement.textContent = '已激活';
+                statusElement.style.color = '#28a745';
+            }
+        }
+
+        // 在连接状态变化时更新键盘控制状态
+        connectBtn.addEventListener('click', function() {
+            setTimeout(updateKeyboardControlStatus, 500);
+        });
+
+        disconnectBtn.addEventListener('click', function() {
+            setTimeout(updateKeyboardControlStatus, 500);
+        });
+
+        // 初始化键盘控制状态
+        updateKeyboardControlStatus();
     </script>
 </body>
 </html> 

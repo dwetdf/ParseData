@@ -47,7 +47,7 @@ public class DataProcessingService {
         try {
             // 更新BaseCache中的接收消息
             byte[] receivedData = data.getData();
-            log.info("Received data for device {}: {}", originalDeviceId, bytesToHexString(BaseCache.receiveMessage));
+            log.debug("Received data for device {}: {}", originalDeviceId, bytesToHexString(BaseCache.receiveMessage));
             if (receivedData.length > 0) {
                 BaseCache.receiveMessage = receivedData.clone();  // 使用clone避免引用问题
                 log.debug("Updated BaseCache.receiveMessage for device {}", originalDeviceId);

@@ -340,7 +340,7 @@ public class PhotoelectricController {
     public ResponseEntity<?> manipulate(
             @PathVariable String deviceId,
             @RequestParam int type,
-            @RequestParam(name = "longPressStatus") int longPressStatus) {
+            @RequestParam(name = "pressType") int pressType) {
         try {
             if (type < 1 || type > 4) {
                 return ResponseEntity.badRequest().body("Invalid manipulation type");
@@ -351,8 +351,7 @@ public class PhotoelectricController {
                 return ResponseEntity.notFound().build();
             }
             
-            boolean isLongPress = (longPressStatus == 2);
-            device.manipulate(type, isLongPress);
+            device.manipulate(type, pressType);
             
             return ResponseEntity.ok().body("Manipulation set successfully");
         } catch (Exception e) {
@@ -418,6 +417,25 @@ public class PhotoelectricController {
         } catch (Exception e) {
             log.error("Failed to set IR polarity: {}", e.getMessage());
             return ResponseEntity.internalServerError().body("Failed to set IR polarity");
+        }
+    }
+
+    // 停止操纵控制
+    @Operation(summary = "停止操纵控制")
+    @PostMapping("/{deviceId}/stop-manipulate")
+    public ResponseEntity<?> stopManipulate(@PathVariable String deviceId) {
+        try {
+            PhotoelectricDevice device = deviceManager.getPhotoelectricDevice(deviceId);
+            if (device == null) {
+                return ResponseEntity.notFound().build();
+            }
+            
+            device.stopManipulate();
+            
+            return ResponseEntity.ok().body("Manipulation stopped successfully");
+        } catch (Exception e) {
+            log.error("Failed to stop manipulation: {}", e.getMessage());
+            return ResponseEntity.internalServerError().body("Failed to stop manipulation");
         }
     }
 

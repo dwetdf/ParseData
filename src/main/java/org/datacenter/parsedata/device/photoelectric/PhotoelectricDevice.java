@@ -270,8 +270,12 @@ public class PhotoelectricDevice extends AbstractDevice {
         deviceControlService.cancelGuidanceMode(getDeviceId(), getIpAddress(), getPort());
     }
 
-    public void manipulate(int type, boolean isLongPress) {
-        deviceControlService.manipulate(getDeviceId(), getIpAddress(), getPort(), type, isLongPress);
+    public void manipulate(int type, int pressType) {
+        deviceControlService.manipulate(getDeviceId(), getIpAddress(), getPort(), type, pressType);
+    }
+
+    public void stopManipulate() {
+        deviceControlService.stopManipulate(getDeviceId());
     }
 
     public void setChannel(boolean isTV) {
@@ -284,5 +288,16 @@ public class PhotoelectricDevice extends AbstractDevice {
 
     public void setIRPolarity(boolean isWhite) {
         deviceControlService.setIRPolarity(getDeviceId(), getIpAddress(), getPort(), isWhite);
+    }
+    
+    // 变焦控制
+    public void setZoom(String command) {
+        try {
+            deviceControlService.setZoom(getDeviceId(), getIpAddress(), getPort(), command);
+            log.debug("Zoom control set for device {}: command={}", getDeviceId(), command);
+        } catch (Exception e) {
+            log.error("Failed to set zoom for device {}: {}", getDeviceId(), e.getMessage());
+            throw new RuntimeException("Zoom control setting failed", e);
+        }
     }
 } 

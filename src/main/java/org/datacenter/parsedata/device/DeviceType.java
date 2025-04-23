@@ -7,7 +7,8 @@ public enum DeviceType {
     RADAR("雷达设备"),
     PHOTOELECTRIC("光电设备"),
     CAMERA("摄像头设备"),
-    ELECTRIC_INVESTIGATION("电侦设备");
+    ELECTRIC_INVESTIGATION("电侦设备"),
+    TALENT("诱骗设备");
 
     private final String description;
 

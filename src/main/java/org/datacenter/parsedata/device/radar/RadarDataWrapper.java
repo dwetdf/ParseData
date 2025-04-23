@@ -41,19 +41,20 @@ public class RadarDataWrapper {
                     targetNode.put("targetId", target.getTargetId());
                     targetNode.put("snr", target.getSnr());
                     targetNode.put("range", target.getRange());
+                    targetNode.put("azimuth2", target.getAzimuth2());
+                    targetNode.put("pitch", target.getPitch());
                     targetNode.put("speed", target.getSpeed());
                     targetNode.put("altitude", target.getAltitude());
                     targetNode.put("targetLat", target.getTargetLat());
                     targetNode.put("targetLon", target.getTargetLon());
                     targetNode.put("createTime", target.getCreateTime().toString());
+
                     
                     // Protocol1 特有的目标信息
                     if ("Protocol1".equals(radarData.getProtocolType())) {
                         targetNode.put("isDelete", target.getIsDelete());
                         targetNode.put("targetType", target.getTargetType());
                         targetNode.put("selectionFlag", target.getSelectionFlag());
-                        targetNode.put("azimuth2", target.getAzimuth2());
-                        targetNode.put("pitch", target.getPitch());
                         targetNode.put("xSpeed", target.getXSpeed());
                         targetNode.put("ySpeed", target.getYSpeed());
                         targetNode.put("zSpeed", target.getZSpeed());

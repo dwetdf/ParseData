@@ -128,7 +128,9 @@ public class RadarDevice extends AbstractDevice {
             switch (protocolType) {
                 case "Protocol1":
                     parser = new Protocol1RadarDataParser();
-                    log.debug("Using Protocol1 parser for device {}", getDeviceId());
+                    log.info("data: {}", data);
+                    log.info("parser: {}", parser.parseData(data));
+                    log.info("Using Protocol1 parser for device {}", getDeviceId());
                     break;
                 case "Protocol2":
                     parser = new Protocol2RadarDataParser();
@@ -175,7 +177,7 @@ public class RadarDevice extends AbstractDevice {
                 command, 
                 command.length, 
                 InetAddress.getByName(getIpAddress()), 
-                getPort()
+                7000
             );
             
             // Log command details
@@ -239,21 +241,62 @@ public class RadarDevice extends AbstractDevice {
             byte[] radarIds,
             byte[] frequencies,
             byte[] controls,
+            double detectionRange,                 // 新增：雷达侦测里程(km)
+            int[] heightLimitsLowNear,          // 新增：高度下限数组（距离小于3km）
+            int[] heightLimitsLowFar,           // 新增：高度下限数组（距离大于3km）
+            int[] heightLimitsHigh,             // 新增：高度上限数组
+            double[] speedLimitsHigh,           // 新增：速度上限数组(m/s)
+            double[] speedLimitsLow,            // 新增：速度下限数组(m/s)
+            int[] distanceLimitsHigh,           // 新增：距离上限数组
+            int[] distanceLimitsLow,            // 新增：距离下限数组
+            double[] azimuthOffsets,            // 新增：方位补偿数组
+            double[] pitchOffsets,              // 新增：俯仰补偿数组
+            double[] distanceOffsets,           // 新增：距离补偿数组
             double[] longitudes,
             double[] latitudes,
             double[] altitudes,
-            byte[] modes) {
+            double[] installPitchAngles,        // 新增：阵面安装仰角数组
+            double[] installRollAngles,         // 新增：阵面安装横滚角数组
+            double northCalibrationAngle        // 新增：校北角
+    ) {
         try {
+            // 参数验证
+            if (radarCount > 0 && radarCount <= 4) {
+                if (radarIds.length != radarCount || frequencies.length != radarCount || 
+                    controls.length != radarCount || longitudes.length != radarCount ||
+                    latitudes.length != radarCount || altitudes.length != radarCount ||
+                    heightLimitsLowNear.length != radarCount || heightLimitsLowFar.length != radarCount ||
+                    heightLimitsHigh.length != radarCount || speedLimitsHigh.length != radarCount ||
+                    speedLimitsLow.length != radarCount || distanceLimitsHigh.length != radarCount ||
+                    distanceLimitsLow.length != radarCount || azimuthOffsets.length != radarCount ||
+                    pitchOffsets.length != radarCount || distanceOffsets.length != radarCount ||
+                    installPitchAngles.length != radarCount || installRollAngles.length != radarCount) {
+                    return ResponseDTO.error(SystemErrorCode.SYSTEM_ERROR, "参数数组长度与雷达数量不匹配");
+                }
+            } else {
+                return ResponseDTO.error(SystemErrorCode.SYSTEM_ERROR, "雷达数量必须在1-4之间");
+            }
+
+            // 调用新版本的generateSearchModeCommand方法
             byte[] command = controlRader.generateSearchModeCommand(
                 radarCount, radarIds, frequencies, controls,
-                longitudes, latitudes, altitudes, modes
+                detectionRange,
+                heightLimitsLowNear, heightLimitsLowFar, heightLimitsHigh,
+                speedLimitsHigh, speedLimitsLow,
+                distanceLimitsHigh, distanceLimitsLow,
+                azimuthOffsets, pitchOffsets, distanceOffsets,
+                longitudes, latitudes, altitudes,
+                installPitchAngles, installRollAngles,
+                northCalibrationAngle
             );
+            
             sendCommand(command);
+            log.info("设置搜索模式命令已发送, 雷达数量: {}, 雷达ID: {}", radarCount, radarIds);
             return ResponseDTO.ok();
         } catch (Exception e) {
             log.error("Failed to set search mode for device {}: {}", 
                      getDeviceId(), e.getMessage(), e);
-            return ResponseDTO.error(SystemErrorCode.SYSTEM_ERROR, "设置搜索模式失败");
+            return ResponseDTO.error(SystemErrorCode.SYSTEM_ERROR, "设置搜索模式失败: " + e.getMessage());
         }
     }
 

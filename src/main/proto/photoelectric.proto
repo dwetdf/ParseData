@@ -65,6 +65,7 @@ service PhotoelectricService {
   
   // Set IR polarity
   rpc SetIRPolarity (PolarityControl) returns (common.Response) {}
+
 }
 
 message DeviceInfo {
@@ -141,7 +142,7 @@ message GuidanceParameters {
 message ManipulateCommand {
   string device_id = 1;
   int32 type = 2;
-  bool is_long_press = 3;
+  int32 press_type = 3;
 }
 
 message ChannelControl {
@@ -153,3 +154,4 @@ message PolarityControl {
   string device_id = 1;
   bool is_white = 2;
 }
+

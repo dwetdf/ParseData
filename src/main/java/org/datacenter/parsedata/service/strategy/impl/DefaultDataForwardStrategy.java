@@ -32,23 +32,27 @@ public class DefaultDataForwardStrategy implements DataForwardStrategy {
                 
                 switch (dataType) {
                     case "PE_UDP" -> {
-                        log.info("Forward photoelectric UDP data: {}", jsonNode);
+//                        log.info("Forward photoelectric UDP data: {}", jsonNode);
                         dataForwardWebSocketHandler.broadcast(message);
                     }
                     case "PE_RTSP" -> {
-                        log.info("Forward photoelectric RTSP data: {}", jsonNode);
+                //        log.info("Forward photoelectric RTSP data: {}", jsonNode);
+                        dataForwardWebSocketHandler.broadcast(message);
+                    }
+                    case "PANORAMIC_FRAME" -> {
+//                        log.info("Forward panoramic camera frame: {}", jsonNode);
                         dataForwardWebSocketHandler.broadcast(message);
                     }
                     case "PANORAMIC_CAMERA" -> {
-                        log.info("Forward panoramic camera data: {}", jsonNode);
+//                        log.info("Forward panoramic camera data: {}", jsonNode);
                         dataForwardWebSocketHandler.broadcast(message);
                     }
                     case "RADAR" -> {
-                        log.info("Forward radar data: {}", jsonNode);
+                        //log.info("Forward radar data: {}", jsonNode);
                         dataForwardWebSocketHandler.broadcast(message);
                     }
                     case "ELECTRIC_UAV" -> {
-                        log.info("Forward electric investigation UAV data: {}", jsonNode);
+//                        log.info("Forward electric investigation UAV data: {}", jsonNode);
                         dataForwardWebSocketHandler.broadcast(message);
                     }
                     default -> log.warn("Unknown JSON data type: {}", dataType);

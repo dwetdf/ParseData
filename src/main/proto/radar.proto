@@ -41,14 +41,27 @@ message DeviceInfo {
 // 搜索模式请求
 message SearchModeRequest {
   string device_id = 1;
-  int32 radar_count = 2;           // 雷达数量 1-4
-  repeated int32 radar_ids = 3;    // 雷达ID列表
-  repeated int32 frequencies = 4;   // 频率列表
-  repeated int32 controls = 5;      // 控制列表
-  repeated double longitudes = 6;   // 经度列表
-  repeated double latitudes = 7;    // 纬度列表
-  repeated double altitudes = 8;    // 高度列表
-  repeated int32 modes = 9;        // 模式列表
+  int32 radar_count = 2;                       // 1.雷达数量 1-4
+  repeated int32 radar_ids = 3;                // 2.雷达ID列表
+  repeated int32 frequencies = 4;              // 3.频率列表
+  repeated int32 controls = 5;                 // 4.控制列表(1:收发同时工作, 2:只收工作, 3:只发工作)
+  double detection_range = 6;                   // 5.雷达侦测里程(km)
+  repeated int32 height_limits_low_near = 7;   // 6.高度下限数组（距离小于3km）
+  repeated int32 height_limits_low_far = 8;    // 7.高度下限数组（距离大于3km）
+  repeated int32 height_limits_high = 9;       // 8.高度上限数组
+  repeated double speed_limits_high = 10;      // 9.速度上限数组(m/s)
+  repeated double speed_limits_low = 11;       // 10.速度下限数组(m/s)
+  repeated int32 distance_limits_high = 12;    // 11.距离上限数组
+  repeated int32 distance_limits_low = 13;     // 12.距离下限数组
+  repeated double azimuth_offsets = 14;        // 13.方位补偿数组
+  repeated double pitch_offsets = 15;          // 14.俯仰补偿数组
+  repeated double distance_offsets = 16;       // 15.距离补偿数组
+  repeated double longitudes = 17;             // 16.经度数组
+  repeated double latitudes = 18;              // 17.纬度数组
+  repeated double altitudes = 19;              // 18.高度数组
+  repeated double install_pitch_angles = 20;   // 19.阵面安装仰角数组
+  repeated double install_roll_angles = 21;    // 20.阵面安装横滚角数组
+  double north_calibration_angle = 22;         // 21.校北角
 }
 
 // 跟踪模式请求

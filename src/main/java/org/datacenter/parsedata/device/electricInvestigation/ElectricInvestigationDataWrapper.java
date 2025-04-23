@@ -19,16 +19,21 @@ public class ElectricInvestigationDataWrapper {
             root.put("timestamp", LocalDateTime.now().toString());
             
             // 基本信息
-            root.put("name", data.path("name").asText());
-            root.put("lat", data.path("lat").asText());
-            root.put("lon", data.path("lon").asText());
-            root.put("altitude", data.path("alt").asDouble());
-            root.put("speed", data.path("speed").asText());
-            root.put("azimuth", data.path("azimuth").asDouble());
-            root.put("distance", data.path("distance").asDouble());
-            root.put("pitchAngle", data.path("pitchAngle").asDouble());
-            root.put("threadLevel", data.path("threadLevel").asText());
-            root.put("color", data.path("color").asText());
+            root.put("model", data.path("model").asText());
+            root.put("freq", data.path("freq").asText());
+            root.put("protocol", data.path("protocol").asText());
+//            root.put("sharedNames", data.path("sharedNames").asText());
+
+//            root.put("name", data.path("name").asText());
+//            root.put("lat", data.path("lat").asText());
+//            root.put("lon", data.path("lon").asText());
+//            root.put("altitude", data.path("alt").asDouble());
+//            root.put("speed", data.path("speed").asText());
+//            root.put("azimuth", data.path("azimuth").asDouble());
+//            root.put("distance", data.path("distance").asDouble());
+//            root.put("pitchAngle", data.path("pitchAngle").asDouble());
+//            root.put("threadLevel", data.path("threadLevel").asText());
+//            root.put("color", data.path("color").asText());
             
             // 轨迹信息
             if (data.has("path")) {

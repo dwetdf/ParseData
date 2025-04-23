@@ -12,6 +12,12 @@ import java.net.DatagramSocket;
 import java.net.DatagramPacket;
 import java.net.InetAddress;
 import java.util.Arrays;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import jakarta.annotation.PreDestroy;
 
 /**
  * @author : [dou427]
@@ -22,13 +28,88 @@ import java.util.Arrays;
 public class DeviceControlService {
     private final DataProcessingService dataProcessingService;
     private short sequenceNumber = 0;
-
+    
+    // 添加持续发送相关的成员变量
+    private final ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(2);
+    private ScheduledFuture<?> continuousSendingTask;
+    private final AtomicBoolean isContinuousSendingActive = new AtomicBoolean(false);
+    private String activeDeviceId;
+    private String activeIpAddress;
+    private int activePort;
+    private static final int DEFAULT_SEND_INTERVAL_MS = 20; // 默认每20ms发送一次
+    
+    // 添加计数器变量（原本在UdpReceiver中）
+    private static int counter = 0;
+    private static int counterType = 0;  // 1: 方位操纵, 2: 俯仰操纵
+    
     public DeviceControlService(DataProcessingService dataProcessingService) {
         this.dataProcessingService = dataProcessingService;
+
     }
 
+  
 
+    /**
+     * 开始持续发送BaseCache.sendContent内容的任务
+     */
+    public void startContinuousSending(String deviceId, String ipAddress, int port) {
+        // 如果已有任务在运行，先停止
+        stopContinuousSending();
+        
+        // 保存当前设备信息
+        this.activeDeviceId = deviceId;
+        this.activeIpAddress = ipAddress;
+        this.activePort = port;
+        
+        //log.info("Starting continuous sending to device {}:{}", ipAddress, port);
+        
+        // 设置状态为活跃
+        isContinuousSendingActive.set(true);
+        
+        // 创建定时任务，定期发送最新的BaseCache.sendContent内容
+        continuousSendingTask = scheduler.scheduleAtFixedRate(() -> {
+            if (isContinuousSendingActive.get()) {
+                try {
+                    // 处理计数器逻辑，实现自动归零
+                    handleCounter(deviceId,ipAddress,0x2000);
+                    
+                    
+                    
+                    // 每次都获取最新的消息内容
+                    byte[] latestCommand = BaseCache.sendContent.getMessage();
+                    sendCommand(activeDeviceId, activeIpAddress, 0x2000, latestCommand);
+                    log.debug("Continuous sending: Latest command sent to {}:{}", activeIpAddress, activePort);
+                } catch (Exception e) {
+                    log.error("Error in continuous sending: {}", e.getMessage(), e);
+                }
+            }
+        }, 0, DEFAULT_SEND_INTERVAL_MS, TimeUnit.MILLISECONDS);
+    }
+    
+    /**
+     * 停止持续发送任务
+     */
+    public void stopContinuousSending() {
+        if (continuousSendingTask != null && !continuousSendingTask.isCancelled()) {
+            continuousSendingTask.cancel(false);
+            isContinuousSendingActive.set(false);
+            log.info("Stopped continuous sending to device {}:{}", activeIpAddress, activePort);
+        }
+    }
+    
+    /**
+     * 检查是否正在持续发送
+     */
+    public boolean isContinuouslySending() {
+        return isContinuousSendingActive.get();
+    }
 
+    @PreDestroy
+    public void shutdown() {
+        log.info("Shutting down DeviceControlService");
+        stopContinuousSending();
+        scheduler.shutdownNow();
+    }
 
     // 发送控制命令的通用方法
     public void sendCommand(String deviceId, String ipAddress, int port, byte[] commandData) {
@@ -38,12 +119,12 @@ public class DeviceControlService {
             for (byte b : commandData) {
                 hexString.append(String.format("%02X ", b));
             }
-            log.info("Sending command to device {} at {}:{}: {}",
-                    deviceId,
-                    ipAddress,
-                    port,
-                    hexString.toString()
-            );
+            //log.info("Sending command to device {} at {}:{}: {}",
+//                    deviceId,
+//                    ipAddress,
+//                    port,
+//                    hexString.toString()
+//            );
 
             // 发送UDP命令
             InetAddress targetAddress = InetAddress.getByName(ipAddress);
@@ -91,9 +172,13 @@ public class DeviceControlService {
             BaseCache.sendContent.setTargetElevation(pitch);
             BaseCache.sendContent.setCheckSumAndRewriteContol();
             
-            sendCommand(deviceId, ipAddress, port, BaseCache.sendContent.getMessage());
-            log.info("Target parameters set: deviceId={}, distance={}, azimuth={}, pitch={}", 
-                deviceId, distance, azimuth, pitch);
+            // 如果持续发送已经激活，不需要单独发送，任务会自动发送最新内容
+            if (!isContinuouslySending()) {
+                sendCommand(deviceId, ipAddress, port, BaseCache.sendContent.getMessage());
+            }
+            
+            //log.info("Target parameters set: deviceId={}, distance={}, azimuth={}, pitch={}",
+              //  deviceId, distance, azimuth, pitch);
             
             // 打印发送内容
             logSendContent("setTargetParameters");
@@ -133,12 +218,13 @@ public class DeviceControlService {
             
             // 4. 获取并检查最终消息
             byte[] message = BaseCache.sendContent.getMessage();
-            log.info(  "Final message azimuth bytes at 36-37: [{}, {}]", 
+            log.info("Final message azimuth bytes at 36-37: [{}, {}]", 
                 String.format("%02X", message[36]), String.format("%02X", message[37]));
             log.info("Final message pitch bytes at 38-39: [{}, {}]", 
                 String.format("%02X", message[38]), String.format("%02X", message[39]));
             
-            sendCommand(deviceId, ipAddress, port, message);
+            // 确保持续发送任务正在运行
+            ensureContinuousSending(deviceId, ipAddress, 0x2000);
             
             log.info("Corrections set: deviceId={}, azimuthCorrection={}, pitchCorrection={}", 
                 deviceId, azimuthCorrection, pitchCorrection);
@@ -148,8 +234,9 @@ public class DeviceControlService {
             throw new RuntimeException("Corrections setting failed", e);
         }
     }
-     // 设置航向参数
-     public void setNavigationParameters(String deviceId, String ipAddress, int port, double angle, int number) {
+    
+    // 设置航向参数
+    public void setNavigationParameters(String deviceId, String ipAddress, int port, double angle, int number) {
         try {
             log.debug("Setting navigation parameters - angle: {}, number: {}", angle, number);
             
@@ -167,7 +254,9 @@ public class DeviceControlService {
             log.debug("Final message heading angle bytes: [{}, {}]", 
                 String.format("%02X", message[40]), String.format("%02X", message[41]));
             
-            sendCommand(deviceId, ipAddress, port, message);
+            // 确保持续发送任务正在运行
+            ensureContinuousSending(deviceId, ipAddress, 0x2000);
+            
             log.info("Navigation parameters set: deviceId={}, angle={}, number={}", 
                 deviceId, angle, number);
             logSendContent("setNavigationParameters");
@@ -192,12 +281,11 @@ public class DeviceControlService {
             BaseCache.sendContent.setControlWord1(intToBytes(newValue));
             // 重新计算校验和
             BaseCache.sendContent.setCheckSumAndRewriteContol();
-
-            // 发送命令
-            sendCommand(deviceId, ipAddress, port, BaseCache.sendContent.getMessage());
-            log.info("Servo control command sent: deviceId={}, isOn={}", deviceId, isOn);
             
-            // 打印发送内容
+            // 确保持续发送
+            ensureContinuousSending(deviceId, ipAddress, 0x2000);
+            
+            log.info("Servo control command updated: deviceId={}, isOn={}", deviceId, isOn);
             logSendContent("controlServo");
         } catch (Exception e) {
             log.error("Failed to control servo: {}", e.getMessage());
@@ -218,10 +306,10 @@ public class DeviceControlService {
             BaseCache.sendContent.setControlWord1(intToBytes(newValue));
             BaseCache.sendContent.setCheckSumAndRewriteContol();
             
-            sendCommand(deviceId, ipAddress, port, BaseCache.sendContent.getMessage());
-            log.info("Work type set: deviceId={}, isAuto={}", deviceId, isAuto);
+            // 确保持续发送任务正在运行
+            ensureContinuousSending(deviceId, ipAddress, 0x2000);
             
-            // 打印发送内容
+            log.info("Work type set: deviceId={}, isAuto={}", deviceId, isAuto);
             logSendContent("setWorkType");
         } catch (Exception e) {
             log.error("Failed to set work type: {}", e.getMessage());
@@ -245,7 +333,9 @@ public class DeviceControlService {
             BaseCache.sendContent.setControlWord1(intToBytes(currentValue));
             BaseCache.sendContent.setCheckSumAndRewriteContol();
             
-            sendCommand(deviceId, ipAddress, port, BaseCache.sendContent.getMessage());
+            // 确保持续发送任务正在运行
+            ensureContinuousSending(deviceId, ipAddress, 0x2000);
+            
             log.info("Fire control set: deviceId={}, command={}", deviceId, fireCommand);
             logSendContent("setFireControl");
         } catch (Exception e) {
@@ -253,7 +343,6 @@ public class DeviceControlService {
             throw new RuntimeException("Fire control setting failed", e);
         }
     }
-
 
     // 标定检查控制
     public void setCalibrationCheck(String deviceId, String ipAddress, int port, String command) {
@@ -270,7 +359,9 @@ public class DeviceControlService {
             BaseCache.sendContent.setControlWord2(intToBytes(currentValue));
             BaseCache.sendContent.setCheckSumAndRewriteContol();
             
-            sendCommand(deviceId, ipAddress, port, BaseCache.sendContent.getMessage());
+            // 确保持续发送任务正在运行
+            ensureContinuousSending(deviceId, ipAddress, 0x2000);
+            
             log.info("Calibration check set: deviceId={}, command={}", deviceId, command);
             logSendContent("setCalibrationCheck");
         } catch (Exception e) {
@@ -283,6 +374,7 @@ public class DeviceControlService {
     public void setCalibrationCheckCombined(String deviceId, String ipAddress, int port, 
                                           boolean isValid, boolean isSave) {
         try {
+            // 这里需要保留原来的逻辑，因为它创建了新的ControlToGd对象
             ControlToGd controlToGd = new ControlToGd();
             ControlWord2 controlWord2 = new ControlWord2();
             
@@ -293,8 +385,13 @@ public class DeviceControlService {
                 controlWord2.setCalibrationCheck_CalibrationSave();
             }
             
-            controlToGd.setControlWord2(controlWord2.getControlWordInBytes());
-            sendCommand(deviceId, ipAddress, port, controlToGd.getMessage());
+            // 更新BaseCache.sendContent而非创建新的控制对象
+            BaseCache.sendContent.setControlWord2(controlWord2.getControlWordInBytes());
+            BaseCache.sendContent.setCheckSumAndRewriteContol();
+            
+            // 确保持续发送任务正在运行
+            ensureContinuousSending(deviceId, ipAddress, 0x2000);
+            
             log.info("Combined calibration check set: deviceId={}, isValid={}, isSave={}", 
                 deviceId, isValid, isSave);
             logSendContent("setCalibrationCheckCombined");
@@ -307,17 +404,20 @@ public class DeviceControlService {
     // 自检控制
     public void setSelfCheck(String deviceId, String ipAddress, int port) {
         try {
-            ControlToGd controlToGd = new ControlToGd();
+            
             ControlWord45 controlWord45 = new ControlWord45();
             
             controlWord45.startSelfCheck();
             byte[] controlWord4 = controlWord45.getControlWordInBytes();
             byte[] controlWord5 = controlWord45.getAnotherControlWordInBytes();
             
-            controlToGd.setControlWord4(controlWord4);
-            controlToGd.setControlWord5(controlWord5);
+            BaseCache.sendContent.setControlWord4(controlWord4);
+            BaseCache.sendContent.setControlWord5(controlWord5);
+            BaseCache.sendContent.setCheckSumAndRewriteContol();
             
-            sendCommand(deviceId, ipAddress, port, controlToGd.getMessage());
+            // 确保持续发送任务正在运行
+            ensureContinuousSending(deviceId, ipAddress, 0x2000);
+            
             log.info("Self check command sent: deviceId={}", deviceId);
             logSendContent("setSelfCheck");
         } catch (Exception e) {
@@ -338,7 +438,9 @@ public class DeviceControlService {
             BaseCache.sendContent.setControlWord3(intToBytes(newValue));
             BaseCache.sendContent.setCheckSumAndRewriteContol();
             
-            sendCommand(deviceId, ipAddress, port, BaseCache.sendContent.getMessage());
+            // 确保持续发送任务正在运行
+            ensureContinuousSending(deviceId, ipAddress, 0x2000);
+            
             log.info("Channel set: deviceId={}, isTV={}", deviceId, isTV);
             logSendContent("setChannel");
         } catch (Exception e) {
@@ -359,7 +461,9 @@ public class DeviceControlService {
             BaseCache.sendContent.setControlWord3(intToBytes(newValue));
             BaseCache.sendContent.setCheckSumAndRewriteContol();
             
-            sendCommand(deviceId, ipAddress, port, BaseCache.sendContent.getMessage());
+            // 确保持续发送任务正在运行
+            ensureContinuousSending(deviceId, ipAddress, 0x2000);
+            
             log.info("Target polarity set: deviceId={}, isBlack={}", deviceId, isBlack);
             logSendContent("setTargetPolarity");
         } catch (Exception e) {
@@ -376,7 +480,9 @@ public class DeviceControlService {
             BaseCache.sendContent.setControlWord5(intToBytes(0x00));
             BaseCache.sendContent.setCheckSumAndRewriteContol();
             
-            sendCommand(deviceId, ipAddress, port, BaseCache.sendContent.getMessage());
+            // 确保持续发送任务正在运行
+            ensureContinuousSending(deviceId, ipAddress, 0x2000);
+            
             log.info("IR polarity set: deviceId={}, isWhite={}", deviceId, isWhite);
             logSendContent("setIRPolarity");
         } catch (Exception e) {
@@ -412,7 +518,9 @@ public class DeviceControlService {
             BaseCache.sendContent.setControlWord4(intToBytes(currentValue));
             BaseCache.sendContent.setCheckSumAndRewriteContol();
             
-            sendCommand(deviceId, ipAddress, port, BaseCache.sendContent.getMessage());
+            // 确保持续发送任务正在运行
+            ensureContinuousSending(deviceId, ipAddress, 0x2000);
+            
             log.info("Focus control set: deviceId={}, command={}", deviceId, command);
             logSendContent("setFocus");
         } catch (Exception e) {
@@ -442,7 +550,9 @@ public class DeviceControlService {
             BaseCache.sendContent.setControlWord4(intToBytes(currentValue));
             BaseCache.sendContent.setCheckSumAndRewriteContol();
             
-            sendCommand(deviceId, ipAddress, port, BaseCache.sendContent.getMessage());
+            // 确保持续发送任务正在运行
+            ensureContinuousSending(deviceId, ipAddress, 0x2000);
+            
             log.info("{} control set: deviceId={}, isIncrease={}", type, deviceId, isIncrease);
             logSendContent("setBrightnessContrast");
         } catch (Exception e) {
@@ -458,7 +568,9 @@ public class DeviceControlService {
             BaseCache.sendContent.setControlWord5(intToBytes(isOn ? 0x01 : 0x00));
             BaseCache.sendContent.setCheckSumAndRewriteContol();
             
-            sendCommand(deviceId, ipAddress, port, BaseCache.sendContent.getMessage());
+            // 确保持续发送任务正在运行
+            ensureContinuousSending(deviceId, ipAddress, 0x2000);
+            
             log.info("IR power control set: deviceId={}, isOn={}", deviceId, isOn);
             logSendContent("setIRPower");
         } catch (Exception e) {
@@ -479,7 +591,9 @@ public class DeviceControlService {
             BaseCache.sendContent.setControlWord7(intToBytes(newValue));
             BaseCache.sendContent.setCheckSumAndRewriteContol();
             
-            sendCommand(deviceId, ipAddress, port, BaseCache.sendContent.getMessage());
+            // 确保持续发送任务正在运行
+            ensureContinuousSending(deviceId, ipAddress, 0x2000);
+            
             log.info("Laser power control set: deviceId={}, isOn={}", deviceId, isOn);
             logSendContent("setLaserPower");
         } catch (Exception e) {
@@ -487,6 +601,7 @@ public class DeviceControlService {
             throw new RuntimeException("Laser power setting failed", e);
         }
     }
+
     // 激光发射/停止控制
     public void launchOrStop(String deviceId, String ipAddress, int port, boolean isLaunch) {
         try {
@@ -501,7 +616,9 @@ public class DeviceControlService {
             BaseCache.sendContent.setControlWord7(intToBytes(newValue));
             BaseCache.sendContent.setCheckSumAndRewriteContol();
             
-            sendCommand(deviceId, ipAddress, port, BaseCache.sendContent.getMessage());
+            // 确保持续发送任务正在运行
+            ensureContinuousSending(deviceId, ipAddress, 0x2000);
+            
             log.info("Laser launch control set: deviceId={}, isLaunch={}", deviceId, isLaunch);
             logSendContent("launchOrStop");
         } catch (Exception e) {
@@ -528,7 +645,9 @@ public class DeviceControlService {
             BaseCache.sendContent.setControlWord7(intToBytes(newValue));
             BaseCache.sendContent.setCheckSumAndRewriteContol();
             
-            sendCommand(deviceId, ipAddress, port, BaseCache.sendContent.getMessage());
+            // 确保持续发送任务正在运行
+            ensureContinuousSending(deviceId, ipAddress, 0x2000);
+            
             log.info("Laser energy set: deviceId={}, type={}", deviceId, type);
             logSendContent("setLaserEnergy");
         } catch (Exception e) {
@@ -548,19 +667,19 @@ public class DeviceControlService {
             
             // 设置新的变焦状态
             switch (command) {
-                case "放大步进":
+                case "1":
                     currentValue |= 0x0200;
                     break;
-                case "缩小步进":
+                case "2":
                     currentValue |= 0x0400;
                     break;
-                case "放大连续":
+                case "3":
                     currentValue |= 0x0600;
                     break;
-                case "缩小连续":
+                case "4":
                     currentValue |= 0x0800;
                     break;
-                case "停止":
+                case "5":
                     // 保持清除状态
                     break;
                 default:
@@ -570,8 +689,11 @@ public class DeviceControlService {
             BaseCache.sendContent.setControlWord4(intToBytes(currentValue));
             BaseCache.sendContent.setCheckSumAndRewriteContol();
             
-            sendCommand(deviceId, ipAddress, port, BaseCache.sendContent.getMessage());
+            // 确保持续发送任务正在运行
+            ensureContinuousSending(deviceId, ipAddress, 0x2000);
+            
             log.info("Zoom control set: deviceId={}, command={}", deviceId, command);
+            logSendContent("setZoom");
         } catch (Exception e) {
             log.error("Failed to set zoom: {}", e.getMessage());
             throw new RuntimeException("Zoom control setting failed", e);
@@ -592,7 +714,9 @@ public class DeviceControlService {
             BaseCache.sendContent.setControlWord2(intToBytes(newValue));
             BaseCache.sendContent.setCheckSumAndRewriteContol();
             
-            sendCommand(deviceId, ipAddress, port, BaseCache.sendContent.getMessage());
+            // 确保持续发送任务正在运行
+            ensureContinuousSending(deviceId, ipAddress, 0x2000);
+            
             log.info("Tracker working mode set: deviceId={}, isTracking={}", deviceId, isTracking);
             logSendContent("setTrackerWorkingMode");
         } catch (Exception e) {
@@ -601,9 +725,6 @@ public class DeviceControlService {
         }
     }
 
-   
-
-    
     // 归零控制
     public void setZeroPosition(String deviceId, String ipAddress, int port) {
         try {
@@ -616,7 +737,9 @@ public class DeviceControlService {
             BaseCache.sendContent.setControlWord1(intToBytes(newValue));
             BaseCache.sendContent.setCheckSumAndRewriteContol();
             
-            sendCommand(deviceId, ipAddress, port, BaseCache.sendContent.getMessage());
+            // 确保持续发送任务正在运行
+            ensureContinuousSending(deviceId, ipAddress, 0x2000);
+            
             log.info("Zero position command sent: deviceId={}", deviceId);
             logSendContent("setZeroPosition");
         } catch (Exception e) {
@@ -639,7 +762,9 @@ public class DeviceControlService {
             BaseCache.sendContent.setControlWord1(intToBytes(newValue));
             BaseCache.sendContent.setCheckSumAndRewriteContol();
             
-            sendCommand(deviceId, ipAddress, port, BaseCache.sendContent.getMessage());
+            // 确保持续发送任务正在运行
+            ensureContinuousSending(deviceId, ipAddress, 0x2000);
+            
             log.info("Work mode set: deviceId={}, isAuto={}", deviceId, isAuto);
             logSendContent("setWorkMode");
         } catch (Exception e) {
@@ -672,7 +797,9 @@ public class DeviceControlService {
             BaseCache.sendContent.setControlWord1(intToBytes(newValue));
             BaseCache.sendContent.setCheckSumAndRewriteContol();
             
-            sendCommand(deviceId, ipAddress, port, BaseCache.sendContent.getMessage());
+            // 确保持续发送任务正在运行
+            ensureContinuousSending(deviceId, ipAddress, 0x2000);
+            
             log.info("Tracking mode set: deviceId={}, isTracking={}", deviceId, isTracking);
             logSendContent("setTrackingMode");
         } catch (Exception e) {
@@ -705,7 +832,9 @@ public class DeviceControlService {
             BaseCache.sendContent.setControlWord3(intToBytes(newValue));
             BaseCache.sendContent.setCheckSumAndRewriteContol();
             
-            sendCommand(deviceId, ipAddress, port, BaseCache.sendContent.getMessage());
+            // 确保持续发送任务正在运行
+            ensureContinuousSending(deviceId, ipAddress, 0x2000);
+            
             log.info("Capture mode set: deviceId={}, isCapture={}", deviceId, isCapture);
             logSendContent("setCaptureMode");
         } catch (Exception e) {
@@ -716,8 +845,8 @@ public class DeviceControlService {
 
     // 雷达/电侦引导控制
     public void setGuidanceMode(String deviceId, String ipAddress, int port, 
-                               int targetDistance, double targetAzimuth, double targetElevation, 
-                               int guidanceType) {
+                              int targetDistance, double targetAzimuth, double targetElevation, 
+                              int guidanceType) {
         try {
             // 检查工作方式是否为自动
             if (new GdToControl(BaseCache.receiveMessage).getStatusWord1().getWorkWay() == 1) {
@@ -726,12 +855,16 @@ public class DeviceControlService {
 
             if (BaseCache.udpServerType == 1) {
                 handleTypeOne(targetDistance, targetAzimuth, targetElevation);
+                
+                // 确保持续发送任务正在运行
+                ensureContinuousSending(deviceId, ipAddress, 0x2000);
             } else {
                 handleTypeTwo(targetDistance, targetAzimuth, targetElevation, guidanceType);
+                
+                // 特殊情况：类型2使用不同的发送内容对象 (sendContent2)
+                // 这种情况下仍然需要直接发送命令
+                sendCommand(deviceId, ipAddress, 0x2000, BaseCache.sendContent2.getMessage());
             }
-
-            sendCommand(deviceId, ipAddress, port, 
-                BaseCache.udpServerType == 1 ? BaseCache.sendContent.getMessage() : BaseCache.sendContent2.getMessage());
             
             log.info("Guidance mode set: deviceId={}, distance={}, azimuth={}, elevation={}, type={}", 
                 deviceId, targetDistance, targetAzimuth, targetElevation, guidanceType);
@@ -828,8 +961,6 @@ public class DeviceControlService {
         }
     }
 
-
-
     private static long t1 = 0;
 
     // 取消雷达/电侦引导控制
@@ -849,7 +980,8 @@ public class DeviceControlService {
                 BaseCache.sendContent.setControlWord6(intToBytes(0x00));
                 BaseCache.sendContent.setCheckSumAndRewriteContol();
                 
-                sendCommand(deviceId, ipAddress, port, BaseCache.sendContent.getMessage());
+                // 确保持续发送任务正在运行
+                ensureContinuousSending(deviceId, ipAddress, 0x2000);
             } else {
                 // 类型2处理
                 BaseCache.sendContent2.setControlWord1(intToBytes(0));
@@ -858,7 +990,8 @@ public class DeviceControlService {
                 BaseCache.sendContent2.setTargetElevation(0);
                 BaseCache.sendContent2.setCheckSumAndRewriteContol();
                 
-                sendCommand(deviceId, ipAddress, port, BaseCache.sendContent2.getMessage());
+                // 类型2使用sendContent2，需要直接发送
+                sendCommand(deviceId, ipAddress, 0x2000, BaseCache.sendContent2.getMessage());
             }
             
             log.info("Guidance mode cancelled: deviceId={}", deviceId);
@@ -869,43 +1002,96 @@ public class DeviceControlService {
         }
     }
 
-    // 操纵控制
-    public void manipulate(String deviceId, String ipAddress, int port, int type, boolean isLongPress) {
+    // 修改操纵控制方法，支持持续发送
+    /**
+     * 操纵控制方法
+     * 
+     * @param deviceId 设备ID
+     * @param ipAddress 设备IP地址
+     * @param port 设备端口
+     * @param type 操作类型：1方位量左、2方位量右、3俯仰量上、4俯仰量下、5/6/7视场切换
+     * @param pressType 按压类型：1短按、2长按
+     */
+    public void manipulate(String deviceId, String ipAddress, int port, int type, int pressType) {
+        // type 1方位量左 2方位量右 3俯仰量上 4俯仰量下
+        // pressType 按压类型 1短按 2长按
+        // 设置一个全局计数器和类型，对于短按初始值4，每次发包后减1，减到0的时候将操作量改为0，对于长按则设置为3000（假定20ms发送一次，最多发一分钟）
+        
         try {
+        
             // 设置操纵类型和计数器
+            if (pressType == 1) { // 短按
+                setCounter(10, type <= 2 ? 1 : 2); // 使用10作为计数器初始值来保证足够的动作时间
+            } else if (pressType == 2) { // 长按
+                setCounter(200, type <= 2 ? 1 : 2); // 长按设置较大的计数器值
+            } else {
+                throw new IllegalArgumentException("Invalid press type: " + pressType);
+            }
+            
+            // 根据类型设置操纵量
             switch (type) {
                 case 1: // 方位量左
-                    BaseCache.counterType = 1;
-                    BaseCache.sendContent.setJoystickAzimuth(-20);
+                    BaseCache.sendContent.setJoystickAzimuth(-200);
+                    log.info("设置方位操纵量为-200（左）");
                     break;
                 case 2: // 方位量右
-                    BaseCache.counterType = 1;
-                    BaseCache.sendContent.setJoystickAzimuth(20);
+                    BaseCache.sendContent.setJoystickAzimuth(200);
+                    log.info("设置方位操纵量为200（右）");
                     break;
                 case 3: // 俯仰量上
-                    BaseCache.counterType = 2;
-                    BaseCache.sendContent.setJoystickElevation(20);
+                    BaseCache.sendContent.setJoystickElevation(200);
+                    log.info("设置俯仰操纵量为200（上）");
                     break;
                 case 4: // 俯仰量下
-                    BaseCache.counterType = 2;
-                    BaseCache.sendContent.setJoystickElevation(-20);
+                    BaseCache.sendContent.setJoystickElevation(-200);
+                    log.info("设置俯仰操纵量为-200（下）");
                     break;
+                case 5:
+                    BaseCache.sendContent.setControlWord6(intToBytes(0x01));
+                    break;
+                case 6:
+                    BaseCache.sendContent.setControlWord6(intToBytes(0x00));
+                    break;
+                case 7: 
+                    BaseCache.sendContent.setControlWord6(intToBytes(0x02));
+                    break;   
                 default:
-                    throw new IllegalArgumentException("Invalid manipulation type");
+                    throw new IllegalArgumentException("Invalid manipulation type: " + type);
             }
-
-            // 设置计数器
-            BaseCache.counter = isLongPress ? 3000 : 4;
             
+            // 更新校验和和控制字
             BaseCache.sendContent.setCheckSumAndRewriteContol();
-            sendCommand(deviceId, ipAddress, port, BaseCache.sendContent.getMessage());
             
-            log.info("Manipulation set: deviceId={}, type={}, isLongPress={}", 
-                deviceId, type, isLongPress);
+            // 确保持续发送任务正在运行
+            ensureContinuousSending(deviceId, ipAddress, 0x2000);
+            log.info("操纵设置成功: 设备ID={}, 类型={}, 按压类型={}, 计数器={}", 
+                deviceId, type, pressType, getCounter());
             logSendContent("manipulate");
         } catch (Exception e) {
-            log.error("Failed to set manipulation: {}", e.getMessage());
+            log.error("操纵设置失败: {}", e.getMessage());
             throw new RuntimeException("Manipulation setting failed", e);
+        }
+    }
+    
+    // 停止操纵
+    public void stopManipulate(String deviceId) {
+        try {
+            // 重置操纵量
+            switch (getCounterType()) {
+                case 1:  // 方位操纵
+                    BaseCache.sendContent.setJoystickAzimuth(0);
+                    break;
+                case 2:  // 俯仰操纵
+                    BaseCache.sendContent.setJoystickElevation(0);
+                    break;
+            }
+            
+            setCounter(0, 0);
+            
+            // 不停止持续发送任务，只更新内容
+            log.info("Stopped manipulation for device: {}", deviceId);
+        } catch (Exception e) {
+            log.error("Failed to stop manipulation: {}", e.getMessage());
         }
     }
 
@@ -933,7 +1119,68 @@ public class DeviceControlService {
             log.info("Checksum: {}", String.format("%02X", message[message.length - 1]));
         }
     }
+    
+    private String bytesToHexString(byte[] bytes) {
+        StringBuilder sb = new StringBuilder();
+        for (byte b : bytes) {
+            sb.append(String.format("%02X ", b));
+        }
+        return sb.toString().trim();
+    }
 
+    // 通用方法：确保持续发送开启
+    public void ensureContinuousSending(String deviceId, String ipAddress, int port) {
+        if (!isContinuouslySending()) {
+            startContinuousSending(deviceId, ipAddress, port);
+        }
+    }
 
+    /**
+     * 处理计数器逻辑，从UdpReceiver移植而来
+     * 用于控制操纵杆方位量和俯仰量的自动归零
+     */
+    public void handleCounter(String deviceId, String ipAddress, int port) {
+        // 如果计数器有值则减1，减到1的时候需要判断类型，将操纵设置为0
+        if (counter > 1) {
+            log.info("计数器减1---------------------------------------");
+            counter--;
+        } else if (counter == 1) {
+            counter = 0;
+            if (counterType == 1) {
+                BaseCache.sendContent.setJoystickAzimuth(0);
+                BaseCache.sendContent.setCheckSumAndRewriteContol(); // 重写对象的byte[]
+                ensureContinuousSending(deviceId, ipAddress, 0x2000);
+                log.info("方位操纵重置为0");
+            } else if (counterType == 2) {
+                BaseCache.sendContent.setJoystickElevation(0);
+                BaseCache.sendContent.setCheckSumAndRewriteContol(); // 重写对象的byte[]
+                log.info("俯仰操纵重置为0");
+            }
+            counterType = 0;
+        }
+    }
+
+    /**
+     * 获取当前计数器值
+     */
+    public int getCounter() {
+        return counter;
+    }
+
+    /**
+     * 获取当前计数器类型
+     */
+    public int getCounterType() {
+        return counterType;
+    }
+
+    /**
+     * 设置计数器值和类型
+     */
+    public void setCounter(int value, int type) {
+        counter = value;
+        counterType = type;
+        log.info("Counter set to {} with type {}", value, type);
+    }
 }
 

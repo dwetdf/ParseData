@@ -128,10 +128,17 @@ public class UdpReceiver {
                         socket.receive(packet);
                         
                         String senderIp = packet.getAddress().getHostAddress();
-                        log.debug("Received UDP data on port {} from {}, length: {}", 
-                            port, senderIp, packet.getLength());
+//                        log.info("Received UDP data on port {} from {}, length: {}",
+//                            port, senderIp, packet.getLength());
                         
                         byte[] data = Arrays.copyOfRange(packet.getData(), 0, packet.getLength());
+                        // 打印16进制报文数据
+                        StringBuilder hexDump = new StringBuilder();
+                        for (byte b : data) {
+                            hexDump.append(String.format("%02X ", b));
+                        }
+//                        log.info("Received packet hex dump: {}", hexDump.toString());
+                        
                         handleReceivedData(data, senderIp, port);
                     }
                 } catch (SocketException e) {
@@ -169,7 +176,7 @@ public class UdpReceiver {
                 .orElse(null);
 
             if (matchedRadarDevice == null && matchedPhotoelectricDevice == null) {
-                log.warn("No device found for IP:port {}:{}", senderIp, port);
+                //log.warn("No device found for IP:port {}:{}", senderIp, port);
                 return;
             }
 
@@ -190,7 +197,7 @@ public class UdpReceiver {
                 matchedRadarDevice.handleData(udpData, udpData.getDeviceId());
             } else {
                 String deviceId = matchedPhotoelectricDevice.getDeviceId();
-                log.debug("Processing photoelectric data for device: {}", deviceId);
+                //log.info("Processing photoelectric data for device: {}", deviceId);
                 udpData = UdpData.builder()
                     .deviceId(deviceId)
                     .protocol(matchedPhotoelectricDevice.getProtocolType())
@@ -217,32 +224,32 @@ public class UdpReceiver {
                         BaseCache.receiveMessage = data.clone();
                         
 
-                        // 检查归零状态
-                        int statusWord1 = ((data[2] & 0xFF) << 8) | (data[3] & 0xFF);
-                        if ((statusWord1 & 0x0001) == 1) {  // 归零状态位为1
-                            log.info("Device {} status: return to zero completed, updating control word", 
-                                matchedPhotoelectricDevice.getDeviceId());
+                    //     // 检查归零状态
+                    //     int statusWord1 = ((data[2] & 0xFF) << 8) | (data[3] & 0xFF);
+                    //     if ((statusWord1 & 0x0001) == 1) {  // 归零状态位为1
+                    //         log.info("Device {} status: return to zero completed, updating control word", 
+                    //             matchedPhotoelectricDevice.getDeviceId());
                             
-                            // 修改控制字1，设置停托架状态
-                            byte[] controlWord1 = BaseCache.sendContent.getControlWord1();
-                            int newValue = (bytesToUnsignedShort(controlWord1) & 0xFF0F) | 0x10;
-                            BaseCache.sendContent.setControlWord1(intToBytes(newValue));
-                            BaseCache.sendContent.setCheckSumAndRewriteContol();
-                        }
+                    //         // 修改控制字1，设置停托架状态
+                    //         byte[] controlWord1 = BaseCache.sendContent.getControlWord1();
+                    //         int newValue = (bytesToUnsignedShort(controlWord1) & 0xFF0F) | 0x10;
+                    //         BaseCache.sendContent.setControlWord1(intToBytes(newValue));
+                    //         BaseCache.sendContent.setCheckSumAndRewriteContol();
+                            
+                    //     }
 
-                        // 发送响应消息
-                        BaseCache.sendContent.setCheckSumAndRewriteContol();
-                        deviceControlService.sendCommand(matchedPhotoelectricDevice.getDeviceId(), senderIp, port, 
-                            BaseCache.sendContent.getMessage());
+                    //     // 发送响应消息
+                    //     BaseCache.sendContent.setCheckSumAndRewriteContol();
+                    //     deviceControlService.sendCommand(matchedPhotoelectricDevice.getDeviceId(), senderIp, port, 
+                    //         BaseCache.sendContent.getMessage());
 
-                        // 处理计数器逻辑
-                        handleCounter();
+                       
                     }
                 }
             }
 
         } catch (Exception e) {
-            log.error("Error processing received data from {}:{}: {}", senderIp, port, e.getMessage(), e);
+            //log.error("Error processing received data from {}:{}: {}", senderIp, port, e.getMessage(), e);
         }
     }
 
@@ -250,16 +257,16 @@ public class UdpReceiver {
     private boolean validateRadarProtocol(UdpData udpData) {
         if ("Protocol1".equals(udpData.getProtocol())) {
             if (!isProtocol1Data(udpData.getData())) {
-                log.error("Invalid Protocol1 data format for device {}, first bytes: {}", 
-                    udpData.getDeviceId(),
-                    bytesToHex(Arrays.copyOfRange(udpData.getData(), 0, Math.min(16, udpData.getData().length))));
-                return false;
+                //log.error("Invalid Protocol1 data format for device {}, first bytes: {}",
+//                    udpData.getDeviceId(),
+//                    bytesToHex(Arrays.copyOfRange(udpData.getData(), 0, Math.min(16, udpData.getData().length))));
+                    return false;
             }
         } else if ("Protocol2".equals(udpData.getProtocol())) {
             if (!isProtocol2Data(udpData.getData())) {
-                log.error("Invalid Protocol2 data format for device {}, first bytes: {}", 
-                    udpData.getDeviceId(),
-                    bytesToHex(Arrays.copyOfRange(udpData.getData(), 0, Math.min(16, udpData.getData().length))));
+                //log.error("Invalid Protocol2 data format for device {}, first bytes: {}",
+                   // udpData.getDeviceId(),
+                   // bytesToHex(Arrays.copyOfRange(udpData.getData(), 0, Math.min(16, udpData.getData().length))));
                 return false;
             }
         }
@@ -268,8 +275,12 @@ public class UdpReceiver {
 
     private boolean isProtocol1Data(byte[] data) {
         if (data == null || data.length < 4) return false;
-        // Protocol1 使用 0x55AA 作为帧头（小端序）
-        return (data[0] & 0xFF) == 0xAA && (data[1] & 0xFF) == 0x55;
+        // Protocol1 使用 0x55AAFF02 作为帧头（小端序）
+        // 小端序：AA 55 02 FF
+        return (data[0] & 0xFF) == 0xAA && 
+               (data[1] & 0xFF) == 0x55 && 
+               (data[2] & 0xFF) == 0x02 && 
+               (data[3] & 0xFF) == 0xFF;
     }
 
     private boolean isProtocol2Data(byte[] data) {
