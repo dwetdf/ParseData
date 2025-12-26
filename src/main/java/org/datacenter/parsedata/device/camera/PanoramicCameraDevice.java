@@ -59,7 +59,6 @@ public class PanoramicCameraDevice extends AbstractDevice {
                     getDeviceId(),
                     mainStreamGrabber,
                     mainStreamUrl,
-                    isRunning,
                     () -> {
                         mainStreamFrameCount++;
                         lastFrameTime = LocalDateTime.now();
@@ -147,10 +146,13 @@ public class PanoramicCameraDevice extends AbstractDevice {
         isRunning.set(false);
 
         try {
+            // 停止特定设备的流监控
+            cameraStreamService.stopStreamMonitor(getDeviceId());
+            
             if (mainStreamGrabber != null) {
                 mainStreamGrabber.close();
+                mainStreamGrabber = null;
             }
-            cameraStreamService.shutdown();
             setStatus(DeviceStatus.OFFLINE);
         } catch (Exception e) {
             log.error("Error disconnecting camera device {}: {}", getDeviceId(), e.getMessage());
@@ -165,14 +167,41 @@ public class PanoramicCameraDevice extends AbstractDevice {
     @Override
     protected boolean checkConnection() {
         boolean mainStreamActive = mainStreamGrabber == null || isStreamActive(mainStreamGrabber);
+        boolean deviceRunning = cameraStreamService.isDeviceRunning(getDeviceId());
        
-        return isRunning.get() && mainStreamActive ;
+        return isRunning.get() && mainStreamActive && deviceRunning;
     }
     // 添加WebSocket会话管理方法
     public void addWebSocketSession(String sessionId, WebSocketSession session) {
         cameraStreamService.addWebSocketSession(sessionId, session, "main");
     }
+    
     public void removeWebSocketSession(String sessionId) {
         cameraStreamService.removeWebSocketSession(sessionId);
+    }
+    
+    // 设备独立控制方法
+    public boolean isStreamRunning() {
+        return cameraStreamService.isDeviceRunning(getDeviceId());
+    }
+    
+    public void stopStream() {
+        log.info("Stopping stream for camera device {}", getDeviceId());
+        isRunning.set(false);
+        cameraStreamService.stopStreamMonitor(getDeviceId());
+        setStatus(DeviceStatus.OFFLINE);
+    }
+    
+    public void restartStream() {
+        log.info("Restarting stream for camera device {}", getDeviceId());
+        if (isStreamRunning()) {
+            stopStream();
+            try {
+                Thread.sleep(1000); // 短暂等待
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        connect(); // 重新连接
     }
 } 

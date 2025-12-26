@@ -302,11 +302,10 @@ public class PhotoelectricController {
             if (device == null) {
                 return ResponseEntity.notFound().build();
             }
-            device.setGuidanceMode(
+            device.setRadarGuidanceMode(
                 radarAndElectricVo.getTargetDistance(),
                 radarAndElectricVo.getTargetAzimuth(),
-                radarAndElectricVo.getTargetElevation(),
-                radarAndElectricVo.getType()
+                radarAndElectricVo.getTargetElevation()
             );
             return ResponseEntity.ok().body("Guidance mode set successfully");
         } catch (IllegalStateException e) {

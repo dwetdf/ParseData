@@ -13,11 +13,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.web.socket.WebSocketSession;
-
-
 import org.datacenter.parsedata.device.photoelectric.service.VideoStreamService;
 import org.datacenter.parsedata.device.photoelectric.service.DeviceControlService;
+import org.datacenter.parsedata.device.photoelectric.service.DeviceControlServiceV2;
 import org.datacenter.parsedata.device.photoelectric.service.DataProcessingService;
+import org.datacenter.parsedata.device.photoelectric.service.DataProcessingServiceV2;
 
 /**
  * @author : [dou427]
@@ -29,11 +29,11 @@ public class PhotoelectricDevice extends AbstractDevice {
     private FFmpegFrameGrabber visibleLightGrabber;
     private final AtomicBoolean isRunning = new AtomicBoolean(false);
 
-    // 注入服务
-    private final VideoStreamService videoStreamService;
     private final DeviceControlService deviceControlService;
+    private final DeviceControlServiceV2 deviceControlServiceV2;
     private final DataProcessingService dataProcessingService;
-
+    private final DataProcessingServiceV2 dataProcessingServiceV2;
+    private final VideoStreamService videoStreamService;
 
     private final DataForwardStrategy dataForwardStrategy;
 
@@ -43,27 +43,36 @@ public class PhotoelectricDevice extends AbstractDevice {
 
     private boolean isAutoMode;  // 添加工作模式字段
 
-
+    PhotoelectricData photoData;
 
     public PhotoelectricDevice(
             String deviceId,
             String deviceName,
             String ipAddress,
             int port,
+            String protocolType,
             String visibleLightUrl,
-            VideoStreamService videoStreamService,
             DeviceControlService deviceControlService,
+            DeviceControlServiceV2 deviceControlServiceV2,
             DataProcessingService dataProcessingService,
+            DataProcessingServiceV2 dataProcessingServiceV2,
+            VideoStreamService videoStreamService,
             DataForwardStrategy dataForwardStrategy) {
-        super(deviceId, deviceName, DeviceType.PHOTOELECTRIC, ipAddress, port, "UDP");
+        super(deviceId, deviceName, DeviceType.PHOTOELECTRIC, ipAddress, port, protocolType);
         this.visibleLightUrl = visibleLightUrl;
-        this.videoStreamService = videoStreamService;
         this.deviceControlService = deviceControlService;
+        this.deviceControlServiceV2 = deviceControlServiceV2;
         this.dataProcessingService = dataProcessingService;
+        this.dataProcessingServiceV2 = dataProcessingServiceV2;
+        this.videoStreamService = videoStreamService;
         this.dataForwardStrategy = dataForwardStrategy;
+        
+        // 打印协议类型参数
+        log.info("PhotoelectricDevice created: deviceId={}, protocolType={}", deviceId, protocolType);
 
         // 初始化数据处理服务
         this.dataProcessingService.initialize(deviceId, visibleLightUrl, visibleLightGrabber);
+        this.dataProcessingServiceV2.initialize(deviceId, visibleLightUrl, visibleLightGrabber);
     }
 
     @Override
@@ -71,14 +80,17 @@ public class PhotoelectricDevice extends AbstractDevice {
         try {
             log.info("Connecting to photoelectric device {} at {}", getDeviceId(), visibleLightUrl);
 
-            if (visibleLightUrl != null && !visibleLightUrl.isEmpty()) {
-                visibleLightGrabber = new FFmpegFrameGrabber(visibleLightUrl);
-                videoStreamService.configureGrabber(visibleLightGrabber);
-                visibleLightGrabber.start();
-                isRunning.set(true);
-                videoStreamService.startStreamMonitor(getDeviceId(), visibleLightGrabber);
+            // 检查webrtc-streamer是否正在运行
+            if (videoStreamService.isRunning()) {
+                log.info("webrtc-streamer is running for device {}", getDeviceId());
+                log.info("WebRTC stream will be available at webrtc-streamer service");
+            } else {
+                log.warn("webrtc-streamer is not running for device {}", getDeviceId());
+                // 尝试启动webrtc-streamer
+                videoStreamService.startWebRTCStreamer();
             }
 
+            deviceControlService.ensureContinuousSending(getDeviceId(),getIpAddress(),0x2000);
             status = DeviceStatus.ONLINE;
             log.info("PhotoelectricDevice {} connected successfully", getDeviceId());
         } catch (Exception e) {
@@ -91,12 +103,7 @@ public class PhotoelectricDevice extends AbstractDevice {
     public void disconnect() {
         try {
             isRunning.set(false);
-            videoStreamService.stopStreamMonitor(getDeviceId());
 
-            if (visibleLightGrabber != null) {
-                visibleLightGrabber.stop();
-                visibleLightGrabber.release();
-            }
             status = DeviceStatus.OFFLINE;
             log.info("PhotoelectricDevice {} disconnected", getDeviceId());
         } catch (Exception e) {
@@ -108,13 +115,42 @@ public class PhotoelectricDevice extends AbstractDevice {
     @Override
     public void handleData(UdpData data, String deviceId) {
         try {
-            log.debug("Starting handleData for device: {} (received deviceId: {})", getDeviceId(), deviceId);
+            log.debug("Starting handleData for device: {} (received deviceId: {}) using protocolType: {}", 
+                getDeviceId(), deviceId, getProtocolType());
 
             // 验证设备ID匹配
             if (!deviceId.equals(getDeviceId())) {
                 log.warn("Device ID mismatch - expected: {}, received: {}", getDeviceId(), deviceId);
             }
 
+            // 根据协议类型选择不同的数据处理方式
+            switch (getProtocolType()) {
+                case "UDP-V1":
+                case "UDP":  // 兼容原有配置
+                    handleV1Protocol(data, deviceId);
+                    break;
+                case "UDP-V2":
+                    handleV2Protocol(data, deviceId);
+                    break;
+                default:
+                    log.warn("Unknown protocol type: {}, using default V1 processing", getProtocolType());
+                    handleV1Protocol(data, deviceId);
+                    break;
+            }
+
+            log.debug("Completed handleData for device: {} using protocol: {}", deviceId, getProtocolType());
+        } catch (Exception e) {
+            log.error("Error handling data for device {}: {}", deviceId, e.getMessage(), e);
+        }
+    }
+    
+    /**
+     * 处理UDP-V1协议数据（原有处理逻辑）
+     */
+    private void handleV1Protocol(UdpData data, String deviceId) {
+        try {
+            log.debug("Processing UDP-V1 protocol data for device: {}", deviceId);
+            
             // 确保使用正确的设备ID进行数据处理
             UdpData processData = UdpData.builder()
                     .deviceId(deviceId)  // 使用原始deviceId
@@ -122,25 +158,62 @@ public class PhotoelectricDevice extends AbstractDevice {
                     .data(data.getData())
                     .build();
 
-            // 处理数据时传入原始deviceId
-            dataProcessingService.handleData(processData, deviceId);
-
-            log.debug("Completed handleData for device: {}", deviceId);
+            // 使用原有的数据处理服务
+            photoData = dataProcessingService.handleDataWithReturn(processData, deviceId);
+            
+            log.debug("UDP-V1 protocol data processed successfully for device: {}", deviceId);
         } catch (Exception e) {
-            log.error("Error handling data for device {}: {}", deviceId, e.getMessage(), e);
+            log.error("Error processing UDP-V1 protocol data for device {}: {}", deviceId, e.getMessage());
         }
     }
+    
+
+    
+    /**
+     * 处理UDP-V2协议数据（新型设备处理逻辑）
+     */
+    private void handleV2Protocol(UdpData data, String deviceId) {
+        try {
+            log.debug("Processing UDP-V2 protocol data for device: {}", deviceId);
+            
+            // 确保使用正确的设备ID进行数据处理
+            UdpData processData = UdpData.builder()
+                    .deviceId(deviceId)  // 使用原始deviceId
+                    .protocol(data.getProtocol())
+                    .data(data.getData())
+                    .build();
+
+            // 使用V2数据处理服务（使用兼容方法）
+            photoData = dataProcessingServiceV2.handleDataWithReturn(processData, deviceId);
+            
+            if (photoData != null) {
+                log.debug("UDP-V2 protocol data processed successfully for device: {}", deviceId);
+            } else {
+                log.warn("V2 protocol data processing returned null for device: {}, fallback to V1 protocol", deviceId);
+                // 处理失败时降级到V1处理
+                handleV1Protocol(data, deviceId);
+            }
+            
+        } catch (Exception e) {
+            log.error("Error processing UDP-V2 protocol data for device {}: {}", deviceId, e.getMessage());
+            // 发生错误时降级到V1处理
+            log.info("Falling back to UDP-V1 processing for device: {}", deviceId);
+            handleV1Protocol(data, deviceId);
+        }
+    }
+    
+
 
 
 
     // WebSocket 会话管理
-    public void addWebSocketSession(String sessionId, WebSocketSession session) {
-        videoStreamService.addWebSocketSession(sessionId, session);
-    }
-
-    public void removeWebSocketSession(String sessionId) {
-        videoStreamService.removeWebSocketSession(sessionId);
-    }
+//    public void addWebSocketSession(String sessionId, WebSocketSession session) {
+//        videoStreamService.addWebSocketSession(sessionId, session);
+//    }
+//
+//    public void removeWebSocketSession(String sessionId) {
+//        videoStreamService.removeWebSocketSession(sessionId);
+//    }
 
 
     @Override
@@ -170,7 +243,24 @@ public class PhotoelectricDevice extends AbstractDevice {
 
 
     // 设备控制方法
-
+    // 设备初始化（找北）
+    public void initNorth(int azimuthdeflection) {
+        try {
+            // 根据协议类型选择不同的控制方式
+            if("UDP-V2".equals(getProtocolType())) {
+                // V2协议使用新的控制服务
+                log.info("Using V2 protocol for initNorth on device {}", getDeviceId());
+                deviceControlServiceV2.initNorth(getDeviceId(), getIpAddress(), getPort(), azimuthdeflection);
+            } else {
+                // V1协议使用原有的控制服务
+                log.info("Using V1 protocol for initNorth on device {}", getDeviceId());
+                deviceControlService.initNorth(getDeviceId(), getIpAddress(), getPort(), azimuthdeflection);
+            }
+        } catch (Exception e) {
+            log.error("Failed to init for device {}: {}", getDeviceId(), e.getMessage());
+            throw e;
+        }
+    }
     // 设置目标参数
     public void setTargetParameters(int distance, double azimuth, double pitch) {
         try {
@@ -187,14 +277,14 @@ public class PhotoelectricDevice extends AbstractDevice {
     // 设置修正量
     public void setCorrections(double azimuthCorrection, double pitchCorrection) {
         deviceControlService.setCorrections(
-            getDeviceId(),
-            getIpAddress(),
-            getPort(),
-            azimuthCorrection,
-            pitchCorrection
+                getDeviceId(),
+                getIpAddress(),
+                getPort(),
+                azimuthCorrection,
+                pitchCorrection
         );
     }
-// 设置航向参数
+    // 设置航向参数
     public void setNavigationParameters(double angle, int number) {
         try {
             deviceControlService.setNavigationParameters(getDeviceId(), getIpAddress(), getPort(), angle, number);
@@ -208,8 +298,21 @@ public class PhotoelectricDevice extends AbstractDevice {
     // 伺服控制
     public void controlServo(boolean isOn) {
         try {
-            deviceControlService.controlServo(getDeviceId(), getIpAddress(), getPort(), isOn);
-            log.debug("Servo control set for device {}: isOn={}", getDeviceId(), isOn);
+            // 根据协议类型选择不同的控制方式
+            if("UDP-V2".equals(getProtocolType())) {
+                // V2协议使用新的控制服务
+                log.info("Using V2 protocol for initNorth on device {}", getDeviceId());
+                if(isOn){
+                    deviceControlServiceV2.servoOn(getDeviceId(), getIpAddress(), getPort());
+                }else{
+                    deviceControlServiceV2.servoOff(getDeviceId(), getIpAddress(), getPort());
+                }
+            } else {
+                // V1协议使用原有的控制服务
+                deviceControlService.controlServo(getDeviceId(), getIpAddress(), getPort(), isOn);
+                log.debug("Servo control set for device {}: isOn={}", getDeviceId(), isOn);
+            }
+
         } catch (Exception e) {
             log.error("Failed to control servo for device {}: {}", getDeviceId(), e.getMessage());
             throw e;
@@ -236,7 +339,7 @@ public class PhotoelectricDevice extends AbstractDevice {
     }
 
 
-    
+
 
     // 激光发射/停止控制
     public void launchOrStop(boolean isLaunch) {
@@ -260,12 +363,16 @@ public class PhotoelectricDevice extends AbstractDevice {
     public void setCaptureMode(boolean isCapture) {
         deviceControlService.setCaptureMode(getDeviceId(), getIpAddress(), getPort(), isCapture);
     }
-
-    public void setGuidanceMode(int targetDistance, double targetAzimuth, double targetElevation, int guidanceType) {
-        deviceControlService.setGuidanceMode(getDeviceId(), getIpAddress(), getPort(),
-                targetDistance, targetAzimuth, targetElevation, guidanceType);
+    //雷达引导
+    public void setRadarGuidanceMode(int targetDistance, double targetAzimuth, double targetElevation) {
+        deviceControlService.setRadarGuidanceMode(getDeviceId(), getIpAddress(), getPort(),
+                targetDistance, targetAzimuth, targetElevation);
     }
-
+    //融合引导
+    public void setMixGuidanceMode(int targetDistance, double targetAzimuth, double targetElevation) {
+        deviceControlService.setMixGuidanceMode(getDeviceId(), getIpAddress(), getPort(),
+                targetDistance, targetAzimuth, targetElevation);
+    }
     public void cancelGuidanceMode() {
         deviceControlService.cancelGuidanceMode(getDeviceId(), getIpAddress(), getPort());
     }
@@ -289,7 +396,7 @@ public class PhotoelectricDevice extends AbstractDevice {
     public void setIRPolarity(boolean isWhite) {
         deviceControlService.setIRPolarity(getDeviceId(), getIpAddress(), getPort(), isWhite);
     }
-    
+
     // 变焦控制
     public void setZoom(String command) {
         try {
@@ -300,4 +407,33 @@ public class PhotoelectricDevice extends AbstractDevice {
             throw new RuntimeException("Zoom control setting failed", e);
         }
     }
-} 
+
+    /**
+     * 获取当前设备的方位角和俯仰角数据
+     * @return 包含方位角和俯仰角的数组 [azimuthAngle, pitchAngle]，如果数据为空或提取失败返回null
+     */
+    public double[] getAngleData() {
+        try {
+            if (photoData == null) {
+                log.warn("PhotoData is null for device {}", getDeviceId());
+                return null;
+            }
+
+            // 调用DataProcessingService的extractAngleData方法
+            double[] angles = dataProcessingService.extractAngleData(photoData);
+
+            if (angles != null) {
+                log.debug("Successfully extracted angles for device {}: azimuth={}, pitch={}",
+                    getDeviceId(), angles[0], angles[1]);
+            } else {
+                log.warn("Failed to extract angles from photoData for device {}", getDeviceId());
+            }
+
+            return angles;
+        } catch (Exception e) {
+            log.error("Error extracting angle data for device {}: {}", getDeviceId(), e.getMessage(), e);
+            return null;
+        }
+    }
+
+}

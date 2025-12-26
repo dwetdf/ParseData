@@ -152,8 +152,10 @@ public class ElectricInvestigationDevice extends AbstractDevice {
             log.info("无线设备正在连接中。。。");
             log.info("Attempting to connect to: {} with username: {}", apiBaseUrl + "/api/login", username);
             
-            String result = HttpUtils.get(HttpUtils.append(apiBaseUrl + "/api/login", params, null, false),
-                                        null, MAX_LOGIN_ATTEMPTS);
+            String loginUrl = HttpUtils.append(apiBaseUrl + "/api/login", params, null, true);
+            log.info("Generated login URL: {}", loginUrl);
+            
+            String result = HttpUtils.get(loginUrl, null, MAX_LOGIN_ATTEMPTS);
             log.info("Login API response: {}", result);
             
             if (result != null) {

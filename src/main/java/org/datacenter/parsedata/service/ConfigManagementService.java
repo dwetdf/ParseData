@@ -97,15 +97,16 @@ public class ConfigManagementService {
             validateConfig(newConfig);
             backupConfig();
 
-            // 1. 读取现有配置
-            DeviceConfig currentConfig = readConfig();
+            // 1. 读取整个现有配置文件
+            File file = new File(configPath);
+            Map<String, Object> fullConfig = yamlMapper.readValue(file, Map.class);
 
             // 2. 创建一个新的设备列表，首先添加所有现有设备
             Map<String, DeviceConfig.DeviceProperties> mergedDevices = new HashMap<>();
 
             // 添加现有设备到映射
-            if (currentConfig != null && currentConfig.getDevices() != null) {
-                for (DeviceConfig.DeviceProperties device : currentConfig.getDevices()) {
+            if (deviceConfig != null && deviceConfig.getDevices() != null) {
+                for (DeviceConfig.DeviceProperties device : deviceConfig.getDevices()) {
                     mergedDevices.put(device.getDeviceId(), device);
                 }
             }
@@ -119,10 +120,9 @@ public class ConfigManagementService {
             DeviceConfig finalConfig = new DeviceConfig();
             finalConfig.setDevices(new ArrayList<>(mergedDevices.values()));
 
-            // 3. 写入完整配置
-            Map<String, Object> rootConfig = new HashMap<>();
-            rootConfig.put("device", finalConfig);
-            yamlMapper.writeValue(new File(configPath), rootConfig);
+            // 3. 只更新device部分，保留其他配置
+            fullConfig.put("device", finalConfig);
+            yamlMapper.writeValue(new File(configPath), fullConfig);
 
             // 确保在发布事件之前释放锁
             DeviceConfig finalConfigCopy = finalConfig;
@@ -197,14 +197,12 @@ public class ConfigManagementService {
     public void removeDevice(String deviceId) {
         configLock.writeLock().lock();
         try {
-            // 1. 读取现有配置
-            DeviceConfig currentConfig = readConfig();
-            if (currentConfig == null || currentConfig.getDevices() == null) {
-                throw new ConfigurationException("No configuration found");
-            }
+            // 1. 读取整个现有配置文件
+            File file = new File(configPath);
+            Map<String, Object> fullConfig = yamlMapper.readValue(file, Map.class);
 
             // 2. 创建新的设备列表，排除要删除的设备
-            List<DeviceConfig.DeviceProperties> updatedDevices = currentConfig.getDevices().stream()
+            List<DeviceConfig.DeviceProperties> updatedDevices = deviceConfig.getDevices().stream()
                     .filter(device -> !device.getDeviceId().equals(deviceId))
                     .collect(Collectors.toList());
 
@@ -212,10 +210,9 @@ public class ConfigManagementService {
             DeviceConfig updatedConfig = new DeviceConfig();
             updatedConfig.setDevices(updatedDevices);
 
-            // 4. 写入更新后的配置
-            Map<String, Object> rootConfig = new HashMap<>();
-            rootConfig.put("device", updatedConfig);
-            yamlMapper.writeValue(new File(configPath), rootConfig);
+            // 4. 只更新device部分，保留其他配置
+            fullConfig.put("device", updatedConfig);
+            yamlMapper.writeValue(new File(configPath), fullConfig);
 
             // 5. 更新内存中的配置并发布事件
             this.deviceConfig = updatedConfig;

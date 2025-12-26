@@ -22,7 +22,7 @@ import static org.datacenter.parsedata.util.PhotoElectronicByteUtil.*;
 @Service
 public class DataProcessingService {
     private final DataForwardStrategy dataForwardStrategy;
-    
+
     private String deviceId;
     private String visibleLightUrl;
     private FFmpegFrameGrabber visibleLightGrabber;
@@ -62,31 +62,64 @@ public class DataProcessingService {
         }
     }
 
-    private PhotoelectricData buildPhotoelectricData(String deviceId, GdToControl gdResponse) {
+    /**
+     * 处理UDP数据并返回PhotoelectricData对象
+     * @param data UDP数据包
+     * @param originalDeviceId 原始设备ID
+     * @return 处理后的PhotoelectricData对象，处理失败时返回null
+     */
+    public PhotoelectricData handleDataWithReturn(UdpData data, String originalDeviceId) {
+        if (data == null || data.getData() == null) {
+            log.error("Received null data for device {}", originalDeviceId);
+            return null;
+        }
+
+        try {
+            // 更新BaseCache中的接收消息
+            byte[] receivedData = data.getData();
+            log.debug("Received data for device {}: {}", originalDeviceId, bytesToHexString(BaseCache.receiveMessage));
+            if (receivedData.length > 0) {
+                BaseCache.receiveMessage = receivedData.clone();  // 使用clone避免引用问题
+                log.debug("Updated BaseCache.receiveMessage for device {}", originalDeviceId);
+            }
+
+            // 处理设备数据
+            GdToControl gdResponse = new GdToControl(receivedData);
+            PhotoelectricData photoData = buildPhotoelectricData(originalDeviceId, gdResponse);
+            forwardData(photoData);
+
+            return photoData;
+        } catch (Exception e) {
+            log.error("Error processing data for device {}: {}", originalDeviceId, e.getMessage(), e);
+            return null;
+        }
+    }
+
+    public PhotoelectricData buildPhotoelectricData(String deviceId, GdToControl gdResponse) {
         PhotoelectricData data = new PhotoelectricData();
-        
+
         // 基本信息
         data.setDeviceId(deviceId);
         data.setTimestamp(LocalDateTime.now());
-        
+
         // 状态信息
         StatusWord1 status1 = gdResponse.getStatusWord1();
         StatusWord2 status2 = gdResponse.getStatusWord2();
         StatusWord5 status5 = gdResponse.getStatusWord5();
-        
+
         // 使用现有的方法获取状态
-        data.setAutoMode(status1.getWorkWay() == 0);  // 0=自动，1=人工
+        data.setAutoMode(status1.getWorkWay() == 0 ? "自动" : "人工");  // 0=自动，1=人工
         data.setTrackingStatus(getTrackStatusString(status2.getTrackStatus()));
         data.setTrackingChannel(status2.getTrackChannel() == 0 ? "电视" : "红外");
-        data.setServoPowerStatus(status5.getPowerOnStatus() == 1);
-        data.setServoReadyStatus(status5.getRangingStatus() == 1);
-        
-        // 添加新的状态信息
-        data.setIsCorrelation(status2.getTrackAlgorithm() == 1);  // 跟踪算法
-        data.setIsPolarityBlack(status2.getTargetPolarity() == 1);  // 目标极性
-        data.setServerPowerStatus(status1.getPowerOnStatus() == 2);  // 伺服电源状态
+        data.setServoPowerStatus(status5.getPowerOnStatus()== 0 ? "关机" : "开机");
+        data.setServoReadyStatus(status5.getRangingStatus() == 0 ? "停止" : "发射");
+
+        // 添加新的状态信息0关机好 1正在开机 2开机好 3正在关机
+        data.setIsCorrelation(status2.getTrackAlgorithm() == 0 ? "质心" : "相关");  // 跟踪算法
+        data.setIsPolarityBlack(status2.getTargetPolarity() == 0 ? "白目标" : "黑目标");  // 目标极性
+        data.setServerPowerStatus(getPowerOnStatus(status1.getPowerOnStatus()));  // 伺服电源状态
         data.setLaserEnergy(status5.getLaserFrequency());  // 激光能量
-        
+
         // 测量数据
         data.setLaserDistance(gdResponse.getLaserDistance());
         data.setAzimuthAngle(gdResponse.getGdAzimuth());
@@ -95,10 +128,10 @@ public class DataProcessingService {
         data.setPitchSpeed(gdResponse.getGyroPitchAngleSpeed());
         data.setAzimuthError(gdResponse.getAzimuthTrackingError());
         data.setPitchError(gdResponse.getPitchTrackingError());
-        
+
         // 视频流信息
         setVideoStreamInfo(data);
-        
+
         return data;
     }
 
@@ -114,12 +147,25 @@ public class DataProcessingService {
                 return "UNKNOWN";
         }
     }
-
+    private String getPowerOnStatus(int status) {
+        switch (status) {
+            case 0:
+                return "关机好";       // 关机好
+            case 1:
+                return "正在开机";   // 正在开机
+            case 2:
+                return "开机好";  // 开机好
+            case 3:
+                return "正在关机";  // 正在关机
+            default:
+                return "UNKNOWN";
+        }
+    }
     private void setVideoStreamInfo(PhotoelectricData data) {
         data.setVisibleLightUrl(visibleLightUrl);
         data.setVisibleLightStatus(isStreamActive(visibleLightGrabber));
         data.setVisibleLightFrameCount(visibleLightFrameCount.get());
-        
+
         if (visibleLightGrabber != null) {
             data.setWidth(visibleLightGrabber.getImageWidth());
             data.setHeight(visibleLightGrabber.getImageHeight());
@@ -134,6 +180,40 @@ public class DataProcessingService {
         if (jsonData != null) {
             dataForwardStrategy.forward(jsonData);
             log.debug("Successfully forwarded data for device: {}", data.getDeviceId());
+        }
+    }
+
+    /**
+     * 提取方位角和俯仰角数据
+     * @param data 光电设备数据
+     * @return 包含方位角和俯仰角的数组 [azimuthAngle, pitchAngle]，如果提取失败返回null
+     */
+    public double[] extractAngleData(PhotoelectricData data) {
+        try {
+            ObjectNode jsonData = PhotoelectricDataWrapper.wrapDeviceStatusData(data);
+            if (jsonData == null) {
+                log.warn("Failed to wrap device status data for device: {}", data.getDeviceId());
+                return null;
+            }
+
+            // 获取measurement节点
+            ObjectNode measurementNode = (ObjectNode) jsonData.get("measurement");
+            if (measurementNode == null) {
+                log.warn("Measurement node not found in jsonData for device: {}", data.getDeviceId());
+                return null;
+            }
+
+            // 提取azimuthAngle和pitchAngle
+            double azimuthAngle = measurementNode.get("azimuthAngle").asDouble();
+            double pitchAngle = measurementNode.get("pitchAngle").asDouble();
+
+            log.debug("Extracted angles for device {}: azimuth={}, pitch={}",
+                data.getDeviceId(), azimuthAngle, pitchAngle);
+
+            return new double[]{azimuthAngle, pitchAngle};
+        } catch (Exception e) {
+            log.error("Error extracting angle data for device {}: {}", data.getDeviceId(), e.getMessage(), e);
+            return null;
         }
     }
 
@@ -159,7 +239,7 @@ public class DataProcessingService {
             .visibleLightStatus(isStreamActive(visibleLightGrabber))
             .visibleLightFrameCount(visibleLightFrameCount.get())
             .build();
-        
+
         setVideoStreamInfo(data);
         forwardData(data);
     }

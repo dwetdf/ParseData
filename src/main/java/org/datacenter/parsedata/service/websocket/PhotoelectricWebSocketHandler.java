@@ -17,7 +17,7 @@ import java.util.concurrent.ConcurrentHashMap;
 @Slf4j
 @Component
 public class PhotoelectricWebSocketHandler extends TextWebSocketHandler {
-    
+
     private final DeviceManager deviceManager;
     private final Map<String, String> sessionDeviceMap = new ConcurrentHashMap<>();
 
@@ -33,7 +33,7 @@ public class PhotoelectricWebSocketHandler extends TextWebSocketHandler {
             if (device != null) {
                 String sessionId = session.getId();
                 sessionDeviceMap.put(sessionId, deviceId);
-                device.addWebSocketSession(sessionId, session);
+//                device.addWebSocketSession(sessionId, session);
             }
         }
     }
@@ -45,7 +45,7 @@ public class PhotoelectricWebSocketHandler extends TextWebSocketHandler {
         if (deviceId != null) {
             PhotoelectricDevice device = deviceManager.getPhotoelectricDevice(deviceId);
             if (device != null) {
-                device.removeWebSocketSession(sessionId);
+//                device.removeWebSocketSession(sessionId);
             }
         }
     }
@@ -55,4 +55,4 @@ public class PhotoelectricWebSocketHandler extends TextWebSocketHandler {
         String[] parts = path.split("/");
         return parts.length > 3 ? parts[3] : null;
     }
-} 
+}

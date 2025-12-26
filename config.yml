@@ -1,44 +1,68 @@
 ---
 device:
   devices:
-    - deviceId: "RADAR01"
-      deviceName: "Radar 1"
-      deviceType: "RADAR"
-      ipAddress: "192.168.1.3"
-      port: 6000
-      protocolType: "Protocol1"
-      mainStreamUrl: null
-      visibleLightUrl: null
-      username: null
-      password: null
-      apiBaseUrl: null
+#    - deviceId: "RADAR01"
+#      deviceName: "Radar 1"
+#      deviceType: "RADAR"
+#      ipAddress: "192.168.1.3"
+##      ipAddress: "127.0.0.1"
+#      port: 6000
+#      protocolType: "Protocol1"
+#      mainStreamUrl: nu
+#      visibleLightUrl: null
+#      username: null
+#      password: null
+#      apiBaseUrl: null
+#    - deviceId: "camera002"
+#      deviceName: "Panoramic Camera 2"
+#      deviceType: "CAMERA"
+#      ipAddress: "192.168.10.3"
+##      ipAddress: "127.0.0.1"
+#      port: 554
+#      protocolType: "RTSP"
+#      mainStreamUrl: "rtsp://192.168.10.3:554/ch1"
+#      visibleLightUrl: "ws://192.168.0.151:8081/ws/video-stream/camera002"
+#      username: ""
+#      password: ""
+#      apiBaseUrl: ""
     - deviceId: "PE02"
       deviceName: "光电2号"
       deviceType: "PHOTOELECTRIC"
       ipAddress: "200.99.99.2"
+#      ipAddress: "127.0.0.1"
       port: 0x3000
-      protocolType: "UDP"
+      protocolType: "UDP-V1"  # 原有设备使用UDP-V1协议
+      mainStreamUrl: "ws://192.168.0.151:8081/ws/photoelectric-video-stream/PE02"
       visibleLightUrl: "rtsp://200.99.99.31:554/cm2_1"
-    - deviceId: "SF1311013073"
-      deviceName: "Electric Investigation Station 1"
-      deviceType: "ELECTRIC_INVESTIGATION"
-      ipAddress: "192.168.10.188"
-      port: 8081
-      protocolType: "HTTP"
-      username: "websuper"
-      password: "123456"
-      apiBaseUrl: "http://192.168.10.188:8081"
-    - deviceId: "camera002"
-      deviceName: "Panoramic Camera 2"
-      deviceType: "CAMERA"
-      ipAddress: "192.168.10.2"
-      port: 554
-      protocolType: "RTSP"
-      mainStreamUrl: "rtsp://192.168.10.2:554/ch1"
-    - deviceId: "talent001"
-      deviceName: "talent1"
-      deviceType: "TALENT"
-      ipAddress: "192.168.10.85"
-      port: 8848
-      protocolType: "HTTP"
-      apiBaseUrl: "http://192.168.10.85:8848"
+      username: ""
+      password: ""
+      apiBaseUrl: ""
+    - deviceId: "PE03"
+      deviceName: "光电3号"
+      deviceType: "PHOTOELECTRIC"
+      ipAddress: "192.168.1.111"
+      #      ipAddress: "127.0.0.1"
+      port: 32777
+      protocolType: "UDP-V2"  # 原有设备使用UDP-V1协议
+      mainStreamUrl: "ws://192.168.0.151:8081/ws/photoelectric-video-stream/PE02"
+      visibleLightUrl: "rtsp://192.168.1.111:554/live.sdp"
+      username: ""
+      password: ""
+      apiBaseUrl: ""
+
+#    - deviceId: "SF1311013073"
+#      deviceName: "Electric Investigation Station 1"
+#      deviceType: "ELECTRIC_INVESTIGATION"
+#      ipAddress: "192.168.10.188"
+#      port: 8081
+#      protocolType: "HTTP"
+#      username: "websuper"
+#      password: "123456"
+#      apiBaseUrl: "http://192.168.10.188:8081"
+#    - deviceId: "talent001"
+#      deviceName: "talent1"
+#      deviceType: "TALENT"
+#      ipAddress: "192.168.10.85"
+#      port: 8848
+#      protocolType: "HTTP"
+#      apiBaseUrl: "http://192.168.10.85:8848"

@@ -5,11 +5,54 @@ device:
     deviceName: "Radar 1"
     deviceType: "RADAR"
     ipAddress: "127.0.0.1"
-    port: 8100
+    port: 6000
     protocolType: "Protocol1"
-    mainStreamUrl: null
-    visibleLightUrl: null
-    username: null
-    password: null
-    apiBaseUrl: null
-
+    mainStreamUrl: ""
+    visibleLightUrl: ""
+    username: ""
+    password: ""
+    apiBaseUrl: ""
+  - deviceId: "camera002"
+    deviceName: "Panoramic Camera 2"
+    deviceType: "CAMERA"
+    ipAddress: "127.0.0.1"
+    port: 8554
+    protocolType: "RTSP"
+    mainStreamUrl: "rtsp://localhost:4455/live"
+    visibleLightUrl: "ws://10.9.1.3:8081/ws/video-stream/camera002"
+    username: ""
+    password: ""
+    apiBaseUrl: ""
+  - deviceId: "PE02"
+    deviceName: "光电2号"
+    deviceType: "PHOTOELECTRIC"
+    ipAddress: "127.0.0.1"
+    port: 12288
+    protocolType: "UDP"
+    mainStreamUrl: "ws://192.168.31.236:8081/ws/photoelectric-video-stream/PE02"
+    visibleLightUrl: "rtsp://localhost:4455/live"
+    username: ""
+    password: ""
+    apiBaseUrl: ""
+  - deviceId: "talent001"
+    deviceName: "talent1"
+    deviceType: "TALENT"
+    ipAddress: "192.168.10.85"
+    port: 8848
+    protocolType: "HTTP"
+    mainStreamUrl: ""
+    visibleLightUrl: ""
+    username: ""
+    password: ""
+    apiBaseUrl: "http://192.168.10.85:8848"
+  - deviceId: "SF1311013073"
+    deviceName: "Electric Investigation Station 1"
+    deviceType: "ELECTRIC_INVESTIGATION"
+    ipAddress: "127.0.0.1"
+    port: 9003
+    protocolType: "HTTP"
+    mainStreamUrl: ""
+    visibleLightUrl: ""
+    username: "websuper"
+    password: "ddp123&*("
+    apiBaseUrl: "http://127.0.0.1:9003"

@@ -11,61 +11,67 @@ package photoelectric;
 service PhotoelectricService {
   // Get all photoelectric devices
   rpc GetPhotoelectricDevices (common.Empty) returns (DeviceList) {}
-  
+
+  // init device
+  rpc InitNorth(InitNorthRequest) returns(common.Response) {}
+
   // Set target parameters
   rpc SetTargetParameters (TargetParameters) returns (common.Response) {}
-  
+
   // Set corrections
   rpc SetCorrections (Corrections) returns (common.Response) {}
-  
+
   // Set navigation parameters
   rpc SetNavigationParameters (NavigationParameters) returns (common.Response) {}
-  
+
   // Control servo
   rpc ControlServo (ServoControl) returns (common.Response) {}
-  
+
   // Set work mode
   rpc SetWorkMode (WorkMode) returns (common.Response) {}
-  
+
   // Set IR power
   rpc SetIRPower (PowerControl) returns (common.Response) {}
-  
+
   // Set laser power
   rpc SetLaserPower (PowerControl) returns (common.Response) {}
-  
+
   // Set laser energy
   rpc SetLaserEnergy (LaserEnergy) returns (common.Response) {}
-  
+
   // Launch or stop laser
   rpc LaunchOrStop (LaunchControl) returns (common.Response) {}
-  
+
   // Set zero position
   rpc SetZeroPosition (common.DeviceId) returns (common.Response) {}
-  
+
   // Set tracking mode
   rpc SetTrackingMode (TrackingMode) returns (common.Response) {}
-  
+
   // Set capture mode
   rpc SetCaptureMode (CaptureMode) returns (common.Response) {}
-  
+
   // Set guidance mode
-  rpc SetGuidanceMode (GuidanceParameters) returns (common.Response) {}
-  
+  rpc SetRadarGuidanceMode (RadarGuidanceParameters) returns (common.Response) {}
+  // Set guidance mode
+  rpc SetMixGuidanceMode (MixGuidanceParameters) returns (common.Response) {}
   // Cancel guidance mode
   rpc CancelGuidanceMode (common.DeviceId) returns (common.Response) {}
-  
+
   // Manipulate device
   rpc Manipulate (ManipulateCommand) returns (common.Response) {}
-  
+
   // Set channel
   rpc SetChannel (ChannelControl) returns (common.Response) {}
-  
+
   // Set target polarity
   rpc SetTargetPolarity (PolarityControl) returns (common.Response) {}
-  
+
   // Set IR polarity
   rpc SetIRPolarity (PolarityControl) returns (common.Response) {}
 
+  // Get Angle Data
+  rpc GetAngleData (AngleRequest) returns (AngleData) {}
 }
 
 message DeviceInfo {
@@ -76,7 +82,10 @@ message DeviceInfo {
 message DeviceList {
   repeated DeviceInfo devices = 1;
 }
-
+message InitNorthRequest {
+  string device_id = 1;
+  int32 azimuth_deflection=2;
+}
 message TargetParameters {
   string device_id = 1;
   int32 distance = 2;
@@ -131,14 +140,19 @@ message CaptureMode {
   bool is_capture = 2;
 }
 
-message GuidanceParameters {
+message RadarGuidanceParameters {
   string device_id = 1;
   int32 target_distance = 2;
   double target_azimuth = 3;
   double target_elevation = 4;
-  int32 guidance_type = 5;
 }
 
+message MixGuidanceParameters {
+  string device_id = 1;
+  int32 target_distance = 2;
+  double target_azimuth = 3;
+  double target_elevation = 4;
+}
 message ManipulateCommand {
   string device_id = 1;
   int32 type = 2;
@@ -155,3 +169,11 @@ message PolarityControl {
   bool is_white = 2;
 }
 
+message AngleRequest {
+  string device_id = 1;
+}
+message AngleData {
+  string device_id = 1;
+  double azimuth_angle = 2;
+  double pitch_angle = 3;
+}

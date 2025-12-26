@@ -33,18 +33,18 @@ public class ControlRader1 {
 
         // 帧头 (2字节) 0x55AA
         buffer.putShort((short)0x55AA);
-        
+
         // 标识符 (2字节) 0xFF00-0xFF04
         buffer.putShort(cmdType);
-        
+
         // 帧计数 (4字节) 0x00000000~0xffffffff
         buffer.putInt(0);
-        
+
         // 帧内容长度 (4字节)
         buffer.putInt(content != null ? content.length : 0);
-        
-        
-        
+
+
+
         // 帧内容
         if (content != null) {
             buffer.put(content);
@@ -52,6 +52,7 @@ public class ControlRader1 {
         // 雷达标识和协议版本号都设为0x00
         buffer.put((byte)0x00);  // 雷达标识
         buffer.put((byte)0x00);  // 协议版本号
+        buffer.put((byte)0x00);  // 保留字节
         // 校验和
         byte[] data = buffer.array();
         data[data.length - 1] = calculateChecksum(data);
@@ -65,7 +66,7 @@ public class ControlRader1 {
     public byte[] generateStandbyModeCommand() {
         ByteBuffer content = ByteBuffer.allocate(407); // 75*4+107
         content.order(ByteOrder.LITTLE_ENDIAN);
-        
+
         // 模式类型
         content.put(MODE_STANDBY);
         // 雷达前端数目设为0
@@ -74,7 +75,7 @@ public class ControlRader1 {
         while (content.hasRemaining()) {
             content.put((byte)0);
         }
-        
+
         return generateCommandFrame(CMD_MODE, content.array());
     }
 
@@ -86,23 +87,24 @@ public class ControlRader1 {
             byte[] radarIds,                    // 2.雷达前端ID数组
             byte[] frequencies,                 // 3.频点数组
             byte[] controls,                    // 4.收发控制数组(1:收发同时工作, 2:只收工作, 3:只发工作)
-            double detectionRange,                 // 5.雷达侦测里程(km)
-            int[] heightLimitsLowNear,          // 6.高度下限数组（距离小于3km）
-            int[] heightLimitsLowFar,           // 7.高度下限数组（距离大于3km）
-            int[] heightLimitsHigh,             // 8.高度上限数组
-            double[] speedLimitsHigh,           // 9.速度上限数组(m/s)
-            double[] speedLimitsLow,            // 10.速度下限数组(m/s)
-            int[] distanceLimitsHigh,           // 11.距离上限数组
-            int[] distanceLimitsLow,            // 12.距离下限数组
-            double[] azimuthOffsets,            // 13.方位补偿数组
-            double[] pitchOffsets,              // 14.俯仰补偿数组
-            double[] distanceOffsets,           // 15.距离补偿数组
+            byte detectionRange,                 // 5.雷达侦测里程(km)
+            short heightLimitsLowNear,          // 6.高度下限（距离小于3km）
+            short heightLimitsLowFar,           // 7.高度下限（距离大于3km）
+            short heightLimitsHigh,             // 8.高度上限
+            short speedLimitsHigh,           // 9.速度上限(m/s)
+            short speedLimitsLow,            // 10.速度下限(m/s)
+            short distanceLimitsHigh,           // 11.距离上限
+            short distanceLimitsLow,            // 12.距离下限
+            short[] azimuthOffsets,            // 13.方位补偿数组
+            short[] pitchOffsets,              // 14.俯仰补偿数组
+            short[] distanceOffsets,           // 15.距离补偿数组
             double[] longitudes,                // 16.经度数组
             double[] latitudes,                 // 17.纬度数组
             double[] altitudes,                 // 18.高度数组
-            double[] installPitchAngles,        // 19.阵面安装仰角数组
-            double[] installRollAngles,         // 20.阵面安装横滚角数组
-            double northCalibrationAngle        // 21.校北角
+            short[] installPitchAngles,        // 19.阵面安装仰角数组
+            short[] installRollAngles,         // 20.阵面安装横滚角数组
+            short[] installAngles,             // 21.阵面方位架设角
+            double northCalibrationAngle        // 22.校北角
     ) {
         // 根据协议文档，命令帧总长度为407字节
         ByteBuffer content = ByteBuffer.allocate(407);
@@ -112,75 +114,81 @@ public class ControlRader1 {
         content.put(MODE_SEARCH);
         // 雷达前端数目
         content.put(radarCount);
-        content.put((byte)0x00);  // 保留字节
-
-        // 雷达侦测里程设置
-        content.putShort((short)detectionRange); // 假设使用2字节表示
-
-        // 校北角
-        putFloat(content, (float)northCalibrationAngle);
 
         // 为每个雷达前端填充数据
-        for (int i = 0; i < radarCount; i++) {
+        for (int i = 0; i < 4; i++) {
             // 1. 雷达前端ID和基本配置
             content.put(radarIds[i]);                 // 雷达前端ID
             content.put(frequencies[i]);              // 频点
             content.put(controls[i]);                 // 收发控制
-            
-            // 2. 位置信息
+
+            content.put((byte)0x00);  // 备用字节
+            content.putShort((short)0x0000); // 静默区起始角1
+            content.putShort((short)0x0000);   // 静默区结束角1
+            content.putShort((short)0x0000);  // 静默区起始角2
+            content.putShort((short)0x0000);   // 静默区结束角2
+
+            content.putShort(distanceOffsets[i]);// 距离补偿
+            content.putShort(azimuthOffsets[i]);// 方位补偿
+            content.putShort(pitchOffsets[i]);// 俯仰补偿
+            content.putShort(installPitchAngles[i]);// 阵面安装仰角
+            content.putShort(installRollAngles[i]);// 阵面安装横滚角
+
+            content.putShort(installAngles[i]);  // 阵面方位架设角，
+            //备用10字节
+            for (int j = 0; j < 5; j++) {
+                content.putShort((short)0x0000); // 每次写入 2 个字节
+            }
+
+            // 位置信息
             putDouble(content, longitudes[i]);        // 经度
             putDouble(content, latitudes[i]);         // 纬度
             putDouble(content, altitudes[i]);         // 高度
-            
-            // 3. 高度限制
-            content.putInt(heightLimitsLowNear[i]);   // 高度下限(<3km)
-            content.putInt(heightLimitsLowFar[i]);    // 高度下限(>=3km)
-            content.putInt(heightLimitsHigh[i]);      // 高度上限
-            
-            // 4. 速度限制
-            putFloat(content, (float)speedLimitsHigh[i]);  // 速度上限
-            putFloat(content, (float)speedLimitsLow[i]);   // 速度下限
-            
-            // 5. 距离限制
-            content.putInt(distanceLimitsHigh[i]);    // 距离上限
-            content.putInt(distanceLimitsLow[i]);     // 距离下限
-            
-            // 6. 补偿参数
-            putFloat(content, (float)azimuthOffsets[i]);   // 方位补偿
-            putFloat(content, (float)pitchOffsets[i]);     // 俯仰补偿
-            putFloat(content, (float)distanceOffsets[i]);  // 距离补偿
-            
-            // 7. 安装角度
-            putFloat(content, (float)installPitchAngles[i]); // 阵面安装仰角
-            putFloat(content, (float)installRollAngles[i]);  // 阵面安装横滚角
-            
-            // 8. 预留字段，填充0
-            // 计算每个雷达前端已使用的字节数，确保每个雷达配置区域大小一致
-            // 基本配置(3) + 位置(24) + 高度限制(12) + 速度限制(8) + 距离限制(8) + 补偿参数(12) + 安装角度(8)
-            int usedBytes = 3 + 24 + 12 + 8 + 8 + 12 + 8; // 总共75字节
-            int remainingBytes = 78 - usedBytes;  // 每个雷达配置区域总共78字节
-            
-            // 填充预留字节
-            for (int j = 0; j < remainingBytes; j++) {
+            //备用17个字节
+            for (int j = 0; j < 17; j++) {
                 content.put((byte)0x00);
             }
-            
-            // 9. 工作模式 (对空:0x00, 对地:0x11)
-            // 根据协议内容，可能需要根据高度或其他参数确定
-            byte mode = (byte)0x00;  // 默认对空
-            content.put(mode);
-            
-            // 10. 填充保留字段
-            for (int j = 0; j < 16; j++) {
-                content.put((byte)0x00);
-            }
-        }
 
-        // 填充剩余字节为0
-        while (content.hasRemaining()) {
+        }
+        //备用13个字节
+        for (int j = 0; j < 13; j++) {
             content.put((byte)0x00);
         }
+        //使用模式 0x00对空0x11对地
+        content.put((byte)0x00);
 
+        //量程 0x11:7.5km 0x22:15km
+        content.put(detectionRange);
+
+
+        // 高度限制
+        content.putShort(heightLimitsLowNear);   // 高度下限(<3km)
+        content.putShort(heightLimitsLowFar);    // 高度下限(>=3km)
+        content.putShort(heightLimitsHigh);      // 高度上限
+
+        // 速度限制
+        content.putShort(speedLimitsLow);// 速度下限
+        content.putShort(speedLimitsHigh); // 速度上限
+        //备用2个字节
+        content.putShort((short)0x0000);
+        // 距离限制
+        content.putShort(distanceLimitsHigh);    // 距离上限
+        content.putShort(distanceLimitsLow);     // 距离下限
+        //备用38个字节
+        for (int j = 0; j < 38; j++) {
+            content.put((byte)0x00);
+        }
+        //校北角
+        putFloat(content, (float)northCalibrationAngle);
+
+        //识别使能 0x00 不使能 0x01 使能
+        content.put((byte)0x01);
+        //保留字段1
+        content.put((byte)0x02);
+        //保留字节
+        for (int j = 0; j < 30; j++) {
+            content.put((byte)0x00);
+        }
         // 生成完整命令帧
         return generateCommandFrame(CMD_MODE, content.array());
     }
@@ -211,7 +219,7 @@ public class ControlRader1 {
      */
     public byte[] generateTrackCommand(byte trackType, TrackTarget[] targets) {
         // 计算所需的内容长度：1(模式) + 1(跟踪类型) + 2(目标数量) + 128(备用) + 目标数据
-        int contentLength = 1 + 1 + 2 + 128 + (targets.length * 38);
+        int contentLength = 1 + 1 + 2 + 128 + (32 * 38);
         ByteBuffer content = ByteBuffer.allocate(contentLength);
         content.order(ByteOrder.LITTLE_ENDIAN);
 
@@ -249,21 +257,21 @@ public class ControlRader1 {
      */
     public static class TrackTarget {
         @Getter
-        private byte radarId;    
+        private byte radarId;
         @Getter
-        private short targetId;  
+        private short targetId;
         @Getter
-        private float distance;  
+        private float distance;
         @Getter
-        private float azimuth;   
+        private float azimuth;
         @Getter
-        private float pitch;     
+        private float pitch;
         @Getter
-        private float height;    
+        private float height;
         @Getter
-        private float velocity;  
+        private float velocity;
 
-        public TrackTarget(byte radarId, short targetId, float distance, 
+        public TrackTarget(byte radarId, short targetId, float distance,
                           float azimuth, float pitch, float height, float velocity) {
             this.radarId = radarId;
             this.targetId = targetId;
@@ -302,7 +310,7 @@ public class ControlRader1 {
         height = Math.max(0f, height);      // 高度不能为负
         velocity = Math.max(0f, velocity);  // 速度不能为负
 
-        TrackTarget target = new TrackTarget(radarId, targetId, 
+        TrackTarget target = new TrackTarget(radarId, targetId,
             distance,   // 距离
             azimuth,    // 方位角
             pitch,      // 俯仰角
@@ -315,16 +323,21 @@ public class ControlRader1 {
     /**
      * 取消跟踪
      */
-    public byte[] generateExitTrackCommand(byte radarId, short targetId) {
-        // 退出跟踪时，其他参数都设为0
-        TrackTarget target = new TrackTarget(
-            radarId,    // 雷达ID
-            targetId,   // 目标ID
-            0f,        // 距离
-            0f,        // 方位角
-            0f,        // 俯仰角
-            0f,        // 高度
-            0f         // 速度
+    public byte[] generateExitTrackCommand(byte radarId, short targetId,
+                                           float distance, float azimuth, float pitch, float height, float velocity) {
+        // 确保参数在合理范围内
+        distance = Math.max(0f, distance);  // 距离不能为负
+        azimuth = Math.min(360f, Math.max(-360f, azimuth));  // 方位角范围
+        pitch = Math.min(90f, Math.max(-90f, pitch));    // 俯仰角范围
+        height = Math.max(0f, height);      // 高度不能为负
+        velocity = Math.max(0f, velocity);  // 速度不能为负
+
+        TrackTarget target = new TrackTarget(radarId, targetId,
+                distance,   // 距离
+                azimuth,    // 方位角
+                pitch,      // 俯仰角
+                height,     // 高度
+                velocity    // 速度
         );
         return generateTrackCommand(TRACK_EXIT, new TrackTarget[]{target});
     }

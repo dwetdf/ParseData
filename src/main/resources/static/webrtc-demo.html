@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebRTC Streamer 演示</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background-color: #f5f5f5;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+            color: #333;
+        }
+        
+        .section {
+            margin-bottom: 30px;
+            padding: 20px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+        }
+        
+        .form-group {
+            margin-bottom: 15px;
+        }
+        
+        label {
+            display: inline-block;
+            width: 120px;
+            font-weight: bold;
+        }
+        
+        input[type="text"], input[type="url"] {
+            width: 300px;
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+        }
+        
+        button {
+            padding: 10px 20px;
+            background-color: #007bff;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            margin-right: 10px;
+        }
+        
+        button:hover {
+            background-color: #0056b3;
+        }
+        
+        button:disabled {
+            background-color: #6c757d;
+            cursor: not-allowed;
+        }
+        
+        .video-container {
+            margin-top: 20px;
+            text-align: center;
+        }
+        
+        video {
+            max-width: 100%;
+            height: auto;
+            border: 2px solid #ddd;
+            border-radius: 8px;
+        }
+        
+        .status {
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 4px;
+        }
+        
+        .status.success {
+            background-color: #d4edda;
+            border: 1px solid #c3e6cb;
+            color: #155724;
+        }
+        
+        .status.error {
+            background-color: #f8d7da;
+            border: 1px solid #f5c6cb;
+            color: #721c24;
+        }
+        
+        .status.info {
+            background-color: #d1ecf1;
+            border: 1px solid #bee5eb;
+            color: #0c5460;
+        }
+        
+        .stream-list {
+            background-color: #f8f9fa;
+            padding: 15px;
+            border-radius: 4px;
+            margin-top: 15px;
+        }
+        
+        .stream-item {
+            margin: 10px 0;
+            padding: 10px;
+            background: white;
+            border-radius: 4px;
+            border: 1px solid #ddd;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>WebRTC Streamer 演示</h1>
+            <p>使用 webrtc-streamer 实现低延迟 RTSP 流播放</p>
+        </div>
+
+        <!-- 状态检查 -->
+        <div class="section">
+            <h3>1. WebRTC Streamer 状态</h3>
+            <button onclick="checkStatus()">检查状态</button>
+            <div id="statusInfo" class="status info" style="display:none;"></div>
+        </div>
+
+        <!-- 注册流 -->
+        <div class="section">
+            <h3>2. 注册 RTSP 流</h3>
+            <div class="form-group">
+                <label>设备 ID:</label>
+                <input type="text" id="deviceId" placeholder="例如: camera01" value="camera01">
+            </div>
+            <div class="form-group">
+                <label>RTSP URL:</label>
+                <input type="url" id="rtspUrl" placeholder="rtsp://username:password@ip:port/stream" 
+                       value="rtsp://wowzaec2demo.streamlock.net/vod/mp4:BigBuckBunny_115k.mov">
+            </div>
+            <div class="form-group">
+                <label>选项:</label>
+                <input type="text" id="options" value="rtptransport=tcp&timeout=60">
+            </div>
+            <button onclick="registerStream()">注册流</button>
+            <button onclick="unregisterStream()">取消注册</button>
+            <div id="registerInfo" class="status" style="display:none;"></div>
+        </div>
+
+        <!-- 流列表 -->
+        <div class="section">
+            <h3>3. 已注册的流</h3>
+            <button onclick="getStreams()">获取流列表</button>
+            <div id="streamList" class="stream-list" style="display:none;"></div>
+        </div>
+
+        <!-- WebRTC 播放 -->
+        <div class="section">
+            <h3>4. WebRTC 播放</h3>
+            <div class="form-group">
+                <label>流名称:</label>
+                <input type="text" id="streamName" placeholder="device_camera01">
+                <button onclick="getStreamUrl()">获取流 URL</button>
+            </div>
+            <button onclick="startWebRTCStream()">开始播放</button>
+            <button onclick="stopWebRTCStream()">停止播放</button>
+            <div id="playInfo" class="status" style="display:none;"></div>
+            
+            <div class="video-container">
+                <video id="videoElement" muted autoplay playsinline controls style="display:none;"></video>
+            </div>
+        </div>
+
+        <!-- 直接链接 -->
+        <div class="section">
+            <h3>5. 直接访问链接</h3>
+            <p>你也可以直接在新窗口中打开 webrtc-streamer 的页面：</p>
+            <div id="directLinks"></div>
+        </div>
+    </div>
+
+    <script>
+        // 基础配置
+        const API_BASE = '/api/webrtc';
+        let currentPeerConnection = null;
+        let webrtcStreamerUrl = 'http://localhost:8000';
+        let currentStreamName = null;
+
+        // 检查 WebRTC Streamer 状态
+        async function checkStatus() {
+            try {
+                const response = await fetch(`${API_BASE}/status`);
+                const data = await response.json();
+                
+                const statusDiv = document.getElementById('statusInfo');
+                statusDiv.style.display = 'block';
+                
+                if (data.enabled && data.status === 'online') {
+                    statusDiv.className = 'status success';
+                    statusDiv.innerHTML = `
+                        <strong>状态：</strong> 在线 ✓<br>
+                        <strong>URL：</strong> ${data.url}<br>
+                        <strong>版本：</strong> ${data.version || 'Unknown'}
+                    `;
+                    webrtcStreamerUrl = data.url;
+                } else if (data.enabled) {
+                    statusDiv.className = 'status error';
+                    statusDiv.innerHTML = `
+                        <strong>状态：</strong> ${data.status} ✗<br>
+                        <strong>URL：</strong> ${data.url}<br>
+                        <strong>消息：</strong> ${data.message || 'No message'}
+                    `;
+                } else {
+                    statusDiv.className = 'status info';
+                    statusDiv.innerHTML = '<strong>状态：</strong> WebRTC Streamer 未启用';
+                }
+            } catch (error) {
+                const statusDiv = document.getElementById('statusInfo');
+                statusDiv.style.display = 'block';
+                statusDiv.className = 'status error';
+                statusDiv.innerHTML = `<strong>错误：</strong> ${error.message}`;
+            }
+        }
+
+        // 注册流
+        async function registerStream() {
+            const deviceId = document.getElementById('deviceId').value;
+            const rtspUrl = document.getElementById('rtspUrl').value;
+            const options = document.getElementById('options').value;
+            
+            if (!deviceId || !rtspUrl) {
+                alert('请填写设备ID和RTSP URL');
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_BASE}/register-stream`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                    body: `deviceId=${encodeURIComponent(deviceId)}&rtspUrl=${encodeURIComponent(rtspUrl)}&options=${encodeURIComponent(options)}`
+                });
+                
+                const data = await response.json();
+                const infoDiv = document.getElementById('registerInfo');
+                infoDiv.style.display = 'block';
+                
+                if (data.success) {
+                    infoDiv.className = 'status success';
+                    infoDiv.innerHTML = `
+                        <strong>注册成功！</strong><br>
+                        <strong>流名称：</strong> ${data.streamName}<br>
+                        <strong>设备ID：</strong> ${data.deviceId}<br>
+                        <strong>WebRTC URL：</strong> <a href="${data.webrtcStreamUrl}" target="_blank">${data.webrtcStreamUrl}</a>
+                    `;
+                    
+                    // 自动填充流名称
+                    document.getElementById('streamName').value = data.streamName;
+                    currentStreamName = data.streamName;
+                    
+                    // 更新直接链接
+                    updateDirectLinks(data);
+                } else {
+                    infoDiv.className = 'status error';
+                    infoDiv.innerHTML = `<strong>注册失败：</strong> ${data.message}`;
+                }
+            } catch (error) {
+                const infoDiv = document.getElementById('registerInfo');
+                infoDiv.style.display = 'block';
+                infoDiv.className = 'status error';
+                infoDiv.innerHTML = `<strong>错误：</strong> ${error.message}`;
+            }
+        }
+
+        // 取消注册流
+        async function unregisterStream() {
+            const deviceId = document.getElementById('deviceId').value;
+            
+            if (!deviceId) {
+                alert('请填写设备ID');
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_BASE}/unregister-stream?deviceId=${encodeURIComponent(deviceId)}`, {
+                    method: 'DELETE'
+                });
+                
+                const data = await response.json();
+                const infoDiv = document.getElementById('registerInfo');
+                infoDiv.style.display = 'block';
+                
+                if (data.success) {
+                    infoDiv.className = 'status success';
+                    infoDiv.innerHTML = `<strong>取消注册成功！</strong>`;
+                } else {
+                    infoDiv.className = 'status error';
+                    infoDiv.innerHTML = `<strong>取消注册失败：</strong> ${data.message}`;
+                }
+            } catch (error) {
+                const infoDiv = document.getElementById('registerInfo');
+                infoDiv.style.display = 'block';
+                infoDiv.className = 'status error';
+                infoDiv.innerHTML = `<strong>错误：</strong> ${error.message}`;
+            }
+        }
+
+        // 获取流列表
+        async function getStreams() {
+            try {
+                const response = await fetch(`${API_BASE}/streams`);
+                const data = await response.json();
+                
+                const listDiv = document.getElementById('streamList');
+                listDiv.style.display = 'block';
+                
+                if (data.success) {
+                    let html = '<h4>已注册的流：</h4>';
+                    
+                    if (Object.keys(data.registeredStreams).length > 0) {
+                        for (const [deviceId, streamName] of Object.entries(data.registeredStreams)) {
+                            html += `
+                                <div class="stream-item">
+                                    <strong>设备ID：</strong> ${deviceId}<br>
+                                    <strong>流名称：</strong> ${streamName}<br>
+                                    <strong>链接：</strong> <a href="${data.webrtcUrl}/webrtcstreamer.html?url=${streamName}" target="_blank">在新窗口打开</a>
+                                </div>
+                            `;
+                        }
+                    } else {
+                        html += '<p>暂无已注册的流</p>';
+                    }
+                    
+                    listDiv.innerHTML = html;
+                } else {
+                    listDiv.innerHTML = `<strong>错误：</strong> ${data.message}`;
+                }
+            } catch (error) {
+                const listDiv = document.getElementById('streamList');
+                listDiv.style.display = 'block';
+                listDiv.innerHTML = `<strong>错误：</strong> ${error.message}`;
+            }
+        }
+
+        // 获取流 URL
+        async function getStreamUrl() {
+            const streamName = document.getElementById('streamName').value;
+            
+            if (!streamName) {
+                alert('请填写流名称');
+                return;
+            }
+
+            // 从流名称提取设备ID
+            const deviceId = streamName.replace('device_', '');
+            
+            try {
+                const response = await fetch(`${API_BASE}/stream-url/${deviceId}`);
+                const data = await response.json();
+                
+                const infoDiv = document.getElementById('playInfo');
+                infoDiv.style.display = 'block';
+                
+                if (data.success) {
+                    infoDiv.className = 'status info';
+                    infoDiv.innerHTML = `
+                        <strong>流信息：</strong><br>
+                        <strong>设备ID：</strong> ${data.deviceId}<br>
+                        <strong>流名称：</strong> ${data.streamName}<br>
+                        <strong>播放链接：</strong> <a href="${data.streamUrl}" target="_blank">${data.streamUrl}</a><br>
+                        <strong>API URL：</strong> ${data.apiUrl}
+                    `;
+                } else {
+                    infoDiv.className = 'status error';
+                    infoDiv.innerHTML = `<strong>错误：</strong> ${data.message}`;
+                }
+            } catch (error) {
+                const infoDiv = document.getElementById('playInfo');
+                infoDiv.style.display = 'block';
+                infoDiv.className = 'status error';
+                infoDiv.innerHTML = `<strong>错误：</strong> ${error.message}`;
+            }
+        }
+
+        // 开始 WebRTC 流播放（简化版本）
+        async function startWebRTCStream() {
+            if (!currentStreamName) {
+                alert('请先注册一个流');
+                return;
+            }
+
+            // 由于 WebRTC 连接比较复杂，这里提供一个简化的跳转方式
+            const webrtcUrl = `http://localhost:8000/webrtcstreamer.html?url=${currentStreamName}`;
+            
+            const infoDiv = document.getElementById('playInfo');
+            infoDiv.style.display = 'block';
+            infoDiv.className = 'status success';
+            infoDiv.innerHTML = `
+                <p>WebRTC 流已准备就绪！</p>
+                <p><a href="${webrtcUrl}" target="_blank">点击在新窗口中打开播放</a></p>
+                <p>或者直接访问: ${webrtcUrl}</p>
+            `;
+        }
+
+        // 停止 WebRTC 流播放
+        function stopWebRTCStream() {
+            const video = document.getElementById('videoElement');
+            video.style.display = 'none';
+            video.srcObject = null;
+
+            const infoDiv = document.getElementById('playInfo');
+            infoDiv.style.display = 'block';
+            infoDiv.className = 'status success';
+            infoDiv.innerHTML = 'WebRTC 流已停止';
+        }
+
+        // 更新直接链接
+        function updateDirectLinks(data) {
+            const linksDiv = document.getElementById('directLinks');
+            linksDiv.innerHTML = `
+                <p><strong>WebRTC Streamer 页面：</strong></p>
+                <p><a href="${data.webrtcStreamUrl}" target="_blank">${data.webrtcStreamUrl}</a></p>
+                <p><strong>嵌入到你的页面：</strong></p>
+                <pre style="background:#f8f9fa; padding:10px; border-radius:4px; overflow:auto;">
+&lt;iframe src="${data.webrtcStreamUrl}" width="800" height="600" frameborder="0"&gt;&lt;/iframe&gt;
+                </pre>
+            `;
+        }
+
+        // 页面加载时自动检查状态
+        window.onload = function() {
+            checkStatus();
+        };
+    </script>
+</body>
+</html> 
+</html> 

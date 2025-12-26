@@ -1,4 +1,4 @@
-package org.datacenter.parsedata.dto;
+package org.datacenter.parsedata.device.radar.dto;
 
 import lombok.Data;
 

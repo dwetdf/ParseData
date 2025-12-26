@@ -6,8 +6,8 @@ import org.datacenter.parsedata.grpc.camera.CameraServiceGrpc;
 import org.datacenter.parsedata.grpc.camera.DeviceListResponse;
 import org.datacenter.parsedata.grpc.camera.DeviceInfo;
 import org.datacenter.parsedata.grpc.common.Empty;
-import org.datacenter.parsedata.manager.DeviceManager;
 import org.springframework.stereotype.Service;
+import org.datacenter.parsedata.manager.DeviceManager;
 
 @Slf4j
 @Service

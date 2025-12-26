@@ -26,7 +26,7 @@ public class PhotoelectricServiceImpl extends PhotoelectricServiceGrpc.Photoelec
         try {
             var devices = deviceManager.getPhotoelectricDevices();
             var builder = DeviceList.newBuilder();
-            
+
             devices.forEach(device -> {
                 DeviceInfo deviceInfo = DeviceInfo.newBuilder()
                     .setDeviceId(device.getDeviceId())
@@ -34,12 +34,26 @@ public class PhotoelectricServiceImpl extends PhotoelectricServiceGrpc.Photoelec
                     .build();
                 builder.addDevices(deviceInfo);
             });
-            
+
             responseObserver.onNext(builder.build());
             responseObserver.onCompleted();
         } catch (Exception e) {
             log.error("Error getting photoelectric devices", e);
             responseObserver.onError(e);
+        }
+    }
+
+    @Override
+    public void initNorth(InitNorthRequest request, StreamObserver<Response> responseObserver) {
+        try {
+            PhotoelectricDevice device = getPhotoelectricDevice(request.getDeviceId());
+            device.initNorth(
+                    request.getAzimuthDeflection()
+            );
+            responseObserver.onNext(Response.newBuilder().setSuccess(true).build());
+            responseObserver.onCompleted();
+        } catch (Exception e) {
+            handleError(responseObserver, "Error init device", e);
         }
     }
 
@@ -63,7 +77,7 @@ public class PhotoelectricServiceImpl extends PhotoelectricServiceGrpc.Photoelec
                 request.getAzimuthCorrection(),
                 request.getPitchCorrection()
             );
-            
+
             responseObserver.onNext(Response.newBuilder().setSuccess(true).build());
             responseObserver.onCompleted();
         } catch (Exception e) {
@@ -190,16 +204,15 @@ public class PhotoelectricServiceImpl extends PhotoelectricServiceGrpc.Photoelec
             handleError(responseObserver, "Error setting capture mode", e);
         }
     }
-
+    //雷达引导
     @Override
-    public void setGuidanceMode(GuidanceParameters request, StreamObserver<Response> responseObserver) {
+    public void setRadarGuidanceMode(RadarGuidanceParameters request, StreamObserver<Response> responseObserver) {
         try {
             PhotoelectricDevice device = getPhotoelectricDevice(request.getDeviceId());
-            device.setGuidanceMode(
+            device.setRadarGuidanceMode(
                 request.getTargetDistance(),
                 request.getTargetAzimuth(),
-                request.getTargetElevation(),
-                request.getGuidanceType()
+                request.getTargetElevation()
             );
             responseObserver.onNext(Response.newBuilder().setSuccess(true).build());
             responseObserver.onCompleted();
@@ -207,7 +220,22 @@ public class PhotoelectricServiceImpl extends PhotoelectricServiceGrpc.Photoelec
             handleError(responseObserver, "Error setting guidance mode", e);
         }
     }
-
+    //融合引导
+    @Override
+    public void setMixGuidanceMode(MixGuidanceParameters request, StreamObserver<Response> responseObserver) {
+        try {
+            PhotoelectricDevice device = getPhotoelectricDevice(request.getDeviceId());
+            device.setMixGuidanceMode(
+                    request.getTargetDistance(),
+                    request.getTargetAzimuth(),
+                    request.getTargetElevation()
+            );
+            responseObserver.onNext(Response.newBuilder().setSuccess(true).build());
+            responseObserver.onCompleted();
+        } catch (Exception e) {
+            handleError(responseObserver, "Error setting guidance mode", e);
+        }
+    }
     @Override
     public void cancelGuidanceMode(DeviceId request, StreamObserver<Response> responseObserver) {
         try {
@@ -268,7 +296,26 @@ public class PhotoelectricServiceImpl extends PhotoelectricServiceGrpc.Photoelec
         }
     }
 
+    @Override
+    public void getAngleData(AngleRequest request, StreamObserver<AngleData> responseObserver) {
+        try {
+            PhotoelectricDevice device = getPhotoelectricDevice(request.getDeviceId());
+            double[] angles = device.getAngleData();
 
+            AngleData.Builder builder = AngleData.newBuilder()
+                    .setDeviceId(request.getDeviceId());
+
+            if (angles != null && angles.length >= 2) {
+                builder.setAzimuthAngle(angles[1])
+                       .setPitchAngle(angles[0]);
+            }
+            responseObserver.onNext(builder.build());
+            responseObserver.onCompleted();
+        } catch (Exception e) {
+            log.error("Error getting AngleData for device {}: {}", request.getDeviceId(), e.getMessage(), e);
+            responseObserver.onError(e);
+        }
+    }
 
     private PhotoelectricDevice getPhotoelectricDevice(String deviceId) {
         return deviceManager.getPhotoelectricDevice(deviceId);

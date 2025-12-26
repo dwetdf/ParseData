@@ -22,7 +22,13 @@ public class ElectricInvestigationDataWrapper {
             root.put("model", data.path("model").asText());
             root.put("freq", data.path("freq").asText());
             root.put("protocol", data.path("protocol").asText());
-//            root.put("sharedNames", data.path("sharedNames").asText());
+            root.put("threat", data.path("threat").asText());
+            root.put("detectTime", data.path("detectTime").asText());
+            root.put("seenTimes", data.path("seeTimes").asText());
+            // Extract only name fields from sharedNames array
+            // if (data.has("sharedNames") && data.path("sharedNames").isArray()) {
+            //     root.set("sharedNames", data.path("sharedNames"));
+            // }
 
 //            root.put("name", data.path("name").asText());
 //            root.put("lat", data.path("lat").asText());

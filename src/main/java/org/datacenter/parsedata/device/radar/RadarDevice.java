@@ -22,6 +22,8 @@ import java.net.InetAddress;
 import org.datacenter.parsedata.device.radar.data.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.JsonNode;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 
 @Slf4j
 public class RadarDevice extends AbstractDevice {
@@ -29,8 +31,12 @@ public class RadarDevice extends AbstractDevice {
     private final DataForwardStrategy dataForwardStrategy;
     private final ControlRader1 controlRader;
     private byte[] data; // 添加字段存储最新数据
-    
-    public RadarDevice(String deviceId, String deviceName, String ipAddress, int port, 
+
+    // 性能优化：预分配缓存对象，减少GC压力
+    private volatile long lastProcessTime = 0;
+    private static final long MIN_PROCESS_INTERVAL = 10; // 最小处理间隔(ms)
+
+    public RadarDevice(String deviceId, String deviceName, String ipAddress, int port,
                       String protocolType, DataForwardStrategy dataForwardStrategy) {
         super(deviceId, deviceName, DeviceType.RADAR, ipAddress, port, protocolType);
         this.protocolType = protocolType;
@@ -51,15 +57,15 @@ public class RadarDevice extends AbstractDevice {
     public void handleData(byte[] data, String deviceId) {
         try {
             if (data == null || data.length == 0) {
-                log.error("Received empty data for device {}", deviceId);
-                return;
+                return; // 快速失败，减少日志输出
             }
 
-            log.debug("Processing data for device {} with protocol {}, data length: {}", 
-                deviceId, protocolType, data.length);
-            log.debug("Header bytes: [0]={}, [1]={}", 
-                String.format("0x%02X", data[0] & 0xFF),
-                String.format("0x%02X", data[1] & 0xFF));
+            // 性能优化：限制处理频率，避免过度消耗CPU
+            long currentTime = System.currentTimeMillis();
+            if (currentTime - lastProcessTime < MIN_PROCESS_INTERVAL) {
+                return; // 跳过过于频繁的数据包
+            }
+            lastProcessTime = currentTime;
 
             // 检查数据格式是否匹配协议类型
             if (!isValidHeader(data, deviceId)) {
@@ -71,46 +77,34 @@ public class RadarDevice extends AbstractDevice {
             if (radarData != null) {
                 radarData.setDeviceId(deviceId);
                 radarData.setProtocolType(protocolType);
-                log.debug("Successfully parsed data for device {}: target count={}", 
-                    deviceId, 
-                    radarData.getTargets() != null ? radarData.getTargets().size() : 0);
-                
+                // 移除高频日志以提升性能
+                // log.debug("Successfully parsed data for device {}: target count={}", deviceId, radarData.getTargets() != null ? radarData.getTargets().size() : 0);
+
                 ObjectNode jsonData = RadarDataWrapper.wrapRadarData(radarData);
                 if (jsonData != null) {
                     dataForwardStrategy.forward(jsonData);
-                } else {
-                    log.error("Failed to wrap radar data to JSON for device {}", deviceId);
                 }
-            } else {
-                log.error("Failed to parse data for device {} with protocol {}", deviceId, protocolType);
+                // 只在真正出错时记录错误日志
             }
         } catch (Exception e) {
-            log.error("Error handling data for device {} with protocol {}: {}", 
+            log.error("Error handling data for device {} with protocol {}: {}",
                 deviceId, protocolType, e.getMessage(), e);
         }
     }
 
     private boolean isValidHeader(byte[] data, String deviceId) {
-        if ("Protocol1".equals(protocolType)) {
-            if (data.length < 2 || !checkProtocol1Header(data)) {
-                log.error("Invalid Protocol1 data format for device {}, expected header: 0x55AA, got: 0x{}{}", 
-                    deviceId,
-                    String.format("%02X", data[0] & 0xFF),
-                    String.format("%02X", data[1] & 0xFF));
+        // 快速长度检查
+        if (data.length < 4) return false;
+
+        // 直接进行头部检查，避免字符串比较
+        switch (protocolType) {
+            case "Protocol1":
+                return checkProtocol1Header(data);
+            case "Protocol2":
+                return checkProtocol2Header(data);
+            default:
                 return false;
-            }
-            log.debug("Protocol1 header check passed for device {}", deviceId);
-        } else if ("Protocol2".equals(protocolType)) {
-            if (data.length < 2 || !checkProtocol2Header(data)) {
-                log.error("Invalid Protocol2 data format for device {}, expected header: 0xAA55, got: 0x{}{}", 
-                    deviceId,
-                    String.format("%02X", data[0] & 0xFF),
-                    String.format("%02X", data[1] & 0xFF));
-                return false;
-            }
-            log.debug("Protocol2 header check passed for device {}", deviceId);
         }
-        return true;
     }
 
     private boolean checkProtocol1Header(byte[] data) {
@@ -121,31 +115,18 @@ public class RadarDevice extends AbstractDevice {
         return (data[0] & 0xFF) == 0x55 && (data[1] & 0xFF) == 0xAA;
     }
 
+    // 预先创建解析器实例，避免重复创建
+    private final RadarDataParserStrategy parser1 = new Protocol1RadarDataParser();
+    private final RadarDataParserStrategy parser2 = new Protocol2RadarDataParser();
+
     private RadarData parseData(byte[] data) {
-        RadarDataParserStrategy parser;
-        
         try {
-            switch (protocolType) {
-                case "Protocol1":
-                    parser = new Protocol1RadarDataParser();
-                    log.info("data: {}", data);
-                    log.info("parser: {}", parser.parseData(data));
-                    log.info("Using Protocol1 parser for device {}", getDeviceId());
-                    break;
-                case "Protocol2":
-                    parser = new Protocol2RadarDataParser();
-                    log.debug("Using Protocol2 parser for device {}", getDeviceId());
-                    break;
-                default:
-                    log.error("Unsupported protocol type: {}", protocolType);
-                    return null;
-            }
-            
+            // 使用预创建的解析器实例
+            RadarDataParserStrategy parser = "Protocol1".equals(protocolType) ? parser1 : parser2;
             return parser.parseData(data);
-            
         } catch (Exception e) {
-            log.error("Error parsing data for device {} with protocol {}: {}", 
-                getDeviceId(), protocolType, e.getMessage(), e);
+            // 只在严重异常情况下记录日志
+            log.error("Error parsing data for device {}: {}", getDeviceId(), e.getMessage());
             return null;
         }
     }
@@ -174,12 +155,12 @@ public class RadarDevice extends AbstractDevice {
             // Create a new DatagramSocket for sending
             DatagramSocket socket = new DatagramSocket();
             DatagramPacket packet = new DatagramPacket(
-                command, 
-                command.length, 
-                InetAddress.getByName(getIpAddress()), 
+                command,
+                command.length,
+                InetAddress.getByName(getIpAddress()),
                 7000
             );
-            
+
             // Log command details
             StringBuilder hexDump = new StringBuilder();
             hexDump.append("\nSending UDP command to radar device ").append(getDeviceId()).append(":\n");
@@ -190,7 +171,7 @@ public class RadarDevice extends AbstractDevice {
                 hexDump.append(String.format("%02X ", command[i]));
             }
             log.info(hexDump.toString());
-            
+
             // Send the command
             socket.send(packet);
             socket.close();
@@ -207,11 +188,12 @@ public class RadarDevice extends AbstractDevice {
 
             ObjectNode jsonData = RadarDataWrapper.wrapRadarData(radarData);
             JsonNode targetsNode = jsonData.get("targets");
-            
+            log.info("radar data: {}", targetsNode);
             if (targetsNode == null) {
                 return ResponseDTO.error(SystemErrorCode.SYSTEM_ERROR, "No targets data available");
             }
-
+            String timestamp1 = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS"));
+            log.info("Forwarding radar data at timestamp: {} for device {}", timestamp1, deviceId);
             return ResponseDTO.ok(targetsNode.toString());  // 返回targets数据
         } catch (Exception e) {
             log.error("Error extracting targets from radar data", e);
@@ -227,7 +209,7 @@ public class RadarDevice extends AbstractDevice {
             sendCommand(command);
             return ResponseDTO.ok();
         } catch (Exception e) {
-            log.error("Failed to set standby mode for device {}: {}", 
+            log.error("Failed to set standby mode for device {}: {}",
                      getDeviceId(), e.getMessage(), e);
             return ResponseDTO.error(SystemErrorCode.SYSTEM_ERROR, "设置待机模式失败");
         }
@@ -237,64 +219,54 @@ public class RadarDevice extends AbstractDevice {
      * 设置搜索模式
      */
     public ResponseDTO setSearchMode(
-            byte radarCount,
-            byte[] radarIds,
-            byte[] frequencies,
-            byte[] controls,
-            double detectionRange,                 // 新增：雷达侦测里程(km)
-            int[] heightLimitsLowNear,          // 新增：高度下限数组（距离小于3km）
-            int[] heightLimitsLowFar,           // 新增：高度下限数组（距离大于3km）
-            int[] heightLimitsHigh,             // 新增：高度上限数组
-            double[] speedLimitsHigh,           // 新增：速度上限数组(m/s)
-            double[] speedLimitsLow,            // 新增：速度下限数组(m/s)
-            int[] distanceLimitsHigh,           // 新增：距离上限数组
-            int[] distanceLimitsLow,            // 新增：距离下限数组
-            double[] azimuthOffsets,            // 新增：方位补偿数组
-            double[] pitchOffsets,              // 新增：俯仰补偿数组
-            double[] distanceOffsets,           // 新增：距离补偿数组
-            double[] longitudes,
-            double[] latitudes,
-            double[] altitudes,
-            double[] installPitchAngles,        // 新增：阵面安装仰角数组
-            double[] installRollAngles,         // 新增：阵面安装横滚角数组
-            double northCalibrationAngle        // 新增：校北角
+            byte radarCount,                    // 1.雷达前端数目(1-4)
+            byte[] radarIds,                    // 2.雷达前端ID数组
+            byte[] frequencies,                 // 3.频点数组
+            byte[] controls,                    // 4.收发控制数组(1:收发同时工作, 2:只收工作, 3:只发工作)
+            double detectionRange,                 // 5.雷达侦测里程(km)
+            short heightLimitsLowNear,          // 6.高度下限（距离小于3km）
+            short heightLimitsLowFar,           // 7.高度下限（距离大于3km）
+            short heightLimitsHigh,             // 8.高度上限
+            short speedLimitsHigh,           // 9.速度上限(m/s)
+            short speedLimitsLow,            // 10.速度下限(m/s)
+            short distanceLimitsHigh,           // 11.距离上限
+            short distanceLimitsLow,            // 12.距离下限
+            short[] azimuthOffsets,            // 13.方位补偿数组
+            short[] pitchOffsets,              // 14.俯仰补偿数组
+            short[] distanceOffsets,           // 15.距离补偿数组
+            double[] longitudes,                // 16.经度数组
+            double[] latitudes,                 // 17.纬度数组
+            double[] altitudes,                 // 18.高度数组
+            short[] installPitchAngles,        // 19.阵面安装仰角数组
+            short[] installRollAngles,         // 20.阵面安装横滚角数组
+            short[] installAngles,             // 21.阵面方位架设角数组
+            double northCalibrationAngle        // 21.校北角
     ) {
         try {
-            // 参数验证
-            if (radarCount > 0 && radarCount <= 4) {
-                if (radarIds.length != radarCount || frequencies.length != radarCount || 
-                    controls.length != radarCount || longitudes.length != radarCount ||
-                    latitudes.length != radarCount || altitudes.length != radarCount ||
-                    heightLimitsLowNear.length != radarCount || heightLimitsLowFar.length != radarCount ||
-                    heightLimitsHigh.length != radarCount || speedLimitsHigh.length != radarCount ||
-                    speedLimitsLow.length != radarCount || distanceLimitsHigh.length != radarCount ||
-                    distanceLimitsLow.length != radarCount || azimuthOffsets.length != radarCount ||
-                    pitchOffsets.length != radarCount || distanceOffsets.length != radarCount ||
-                    installPitchAngles.length != radarCount || installRollAngles.length != radarCount) {
-                    return ResponseDTO.error(SystemErrorCode.SYSTEM_ERROR, "参数数组长度与雷达数量不匹配");
-                }
-            } else {
-                return ResponseDTO.error(SystemErrorCode.SYSTEM_ERROR, "雷达数量必须在1-4之间");
+            byte range = 0x11;
+            if(detectionRange==7.5){
+                range = 0x11;
+            } else if (detectionRange==15.0) {
+                range = 0x22;
             }
-
             // 调用新版本的generateSearchModeCommand方法
             byte[] command = controlRader.generateSearchModeCommand(
                 radarCount, radarIds, frequencies, controls,
-                detectionRange,
+                range,
                 heightLimitsLowNear, heightLimitsLowFar, heightLimitsHigh,
                 speedLimitsHigh, speedLimitsLow,
                 distanceLimitsHigh, distanceLimitsLow,
                 azimuthOffsets, pitchOffsets, distanceOffsets,
                 longitudes, latitudes, altitudes,
-                installPitchAngles, installRollAngles,
+                installPitchAngles, installRollAngles,installAngles,
                 northCalibrationAngle
             );
-            
+
             sendCommand(command);
             log.info("设置搜索模式命令已发送, 雷达数量: {}, 雷达ID: {}", radarCount, radarIds);
             return ResponseDTO.ok();
         } catch (Exception e) {
-            log.error("Failed to set search mode for device {}: {}", 
+            log.error("Failed to set search mode for device {}: {}",
                      getDeviceId(), e.getMessage(), e);
             return ResponseDTO.error(SystemErrorCode.SYSTEM_ERROR, "设置搜索模式失败: " + e.getMessage());
         }
@@ -303,8 +275,8 @@ public class RadarDevice extends AbstractDevice {
     /**
      * 进入跟踪模式
      */
-    public ResponseDTO enterTrackMode(byte radarId, short targetId, 
-                                    float distance, float azimuth, 
+    public ResponseDTO enterTrackMode(byte radarId, short targetId,
+                                    float distance, float azimuth,
                                     float pitch, float height, float velocity) {
         try {
             ControlRader1.TrackTarget target = new ControlRader1.TrackTarget(
@@ -322,7 +294,7 @@ public class RadarDevice extends AbstractDevice {
             sendCommand(command);
             return ResponseDTO.ok();
         } catch (Exception e) {
-            log.error("Failed to enter track mode for device {}: {}", 
+            log.error("Failed to enter track mode for device {}: {}",
                      getDeviceId(), e.getMessage(), e);
             return ResponseDTO.error(SystemErrorCode.SYSTEM_ERROR, "进入跟踪模式失败");
         }
@@ -333,13 +305,13 @@ public class RadarDevice extends AbstractDevice {
      */
     public ResponseDTO enterTrackMode(byte radarId, RadarTarget target) {
         try {
-            log.debug("Entering track mode for radar {} target {}, distance={}, azimuth={}, pitch={}, height={}, velocity={}", 
-                     radarId, target.getTargetId(), target.getRange(), target.getAzimuth2(), 
+            log.debug("Entering track mode for radar {} target {}, distance={}, azimuth={}, pitch={}, height={}, velocity={}",
+                     radarId, target.getTargetId(), target.getRange(), target.getAzimuth2(),
                      target.getPitch(), target.getAltitude(), target.getSpeed());
 
-            ControlRader1.TrackTarget trackTarget = 
+            ControlRader1.TrackTarget trackTarget =
                 ControlRader1.TrackTarget.fromRadarTarget(radarId, target);
-            
+
             byte[] command = controlRader.generateEnterTrackCommand(
                 trackTarget.getRadarId(),
                 trackTarget.getTargetId(),
@@ -352,7 +324,7 @@ public class RadarDevice extends AbstractDevice {
             sendCommand(command);
             return ResponseDTO.ok();
         } catch (Exception e) {
-            log.error("Failed to enter track mode for device {} target {}: {}", 
+            log.error("Failed to enter track mode for device {} target {}: {}",
                      getDeviceId(), target.getTargetId(), e.getMessage(), e);
             return ResponseDTO.error(SystemErrorCode.SYSTEM_ERROR, "进入跟踪模式失败");
         }
@@ -361,14 +333,26 @@ public class RadarDevice extends AbstractDevice {
     /**
      * 退出跟踪模式
      */
-    public ResponseDTO exitTrackMode(byte radarId, short targetId) {
+    public ResponseDTO exitTrackMode(byte radarId, short targetId,
+                                     float distance, float azimuth,
+                                     float pitch, float height, float velocity) {
         try {
-            log.debug("Exiting track mode for radar {} target {}", radarId, targetId);
-            byte[] command = controlRader.generateExitTrackCommand(radarId, targetId);
+            ControlRader1.TrackTarget target = new ControlRader1.TrackTarget(
+                    radarId, targetId, distance, azimuth, pitch, height, velocity
+            );
+            byte[] command = controlRader.generateExitTrackCommand(
+                    target.getRadarId(),
+                    target.getTargetId(),
+                    target.getDistance(),
+                    target.getAzimuth(),
+                    target.getPitch(),
+                    target.getHeight(),
+                    target.getVelocity()
+            );
             sendCommand(command);
             return ResponseDTO.ok();
         } catch (Exception e) {
-            log.error("Failed to exit track mode for device {}: {}", 
+            log.error("Failed to exit track mode for device {}: {}",
                      getDeviceId(), e.getMessage(), e);
             return ResponseDTO.error(SystemErrorCode.SYSTEM_ERROR, "退出跟踪模式失败");
         }

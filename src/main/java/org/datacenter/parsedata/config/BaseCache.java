@@ -13,7 +13,9 @@ public class BaseCache {
 
     // 发送的消息体
     public static ControlToGd sendContent = new ControlToGd();
-    
+    public static byte[] receiveMessagev2;
+
+    public static ControlToGd2 sendContentv2 = new ControlToGd2();
     // UDP服务器类型
     public static int udpServerType = 1;  // 默认为类型1
     

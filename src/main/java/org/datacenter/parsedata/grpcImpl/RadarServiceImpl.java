@@ -27,7 +27,7 @@ public class RadarServiceImpl extends RadarServiceGrpc.RadarServiceImplBase {
         try {
             var devices = deviceManager.getRadarDevices();
             var builder = DeviceListResponse.newBuilder();
-            
+
             devices.forEach(device -> {
                 DeviceInfo deviceInfo = DeviceInfo.newBuilder()
                     .setDeviceId(device.getDeviceId())
@@ -35,7 +35,7 @@ public class RadarServiceImpl extends RadarServiceGrpc.RadarServiceImplBase {
                     .build();
                 builder.addDevices(deviceInfo);
             });
-            
+
             responseObserver.onNext(builder.build());
             responseObserver.onCompleted();
         } catch (Exception e) {
@@ -82,199 +82,93 @@ public class RadarServiceImpl extends RadarServiceGrpc.RadarServiceImplBase {
                 return;
             }
 
-            // 检查基本参数
-            if (request.getRadarIdsList().isEmpty() || request.getFrequenciesList().isEmpty() || 
-                request.getControlsList().isEmpty() || request.getLongitudesList().isEmpty() || 
-                request.getLatitudesList().isEmpty() || request.getAltitudesList().isEmpty()) {
-                responseObserver.onNext(Response.newBuilder()
-                    .setSuccess(false)
-                    .setMessage("缺少必要参数")
-                    .build());
-                responseObserver.onCompleted();
-                return;
+            // 从请求中提取参数
+            byte radarCount = (byte) request.getRadarCount();
+
+            // 初始化所需的数组
+            byte[] radarIds = new byte[request.getRadarIdsCount()];
+            byte[] frequencies = new byte[request.getFrequenciesCount()];
+            byte[] controls = new byte[request.getControlsCount()];
+
+            // 转换雷达ID、频率和控制列表
+            for (int i = 0; i < request.getRadarIdsCount(); i++) {
+                radarIds[i] = (byte) request.getRadarIds(i);
             }
 
-            // 转换参数类型
-            byte radarCount = (byte) request.getRadarCount();
-            byte[] radarIds = new byte[request.getRadarIdsList().size()];
-            byte[] frequencies = new byte[request.getFrequenciesList().size()];
-            byte[] controls = new byte[request.getControlsList().size()];
-            double[] longitudes = request.getLongitudesList().stream().mapToDouble(d -> d).toArray();
-            double[] latitudes = request.getLatitudesList().stream().mapToDouble(d -> d).toArray();
-            double[] altitudes = request.getAltitudesList().stream().mapToDouble(d -> d).toArray();
-            
-            // 1-4. 基本参数
-            for (int i = 0; i < request.getRadarIdsList().size(); i++) {
-                radarIds[i] = (byte) request.getRadarIdsList().get(i).intValue();
+            for (int i = 0; i < request.getFrequenciesCount(); i++) {
+                frequencies[i] = (byte) request.getFrequencies(i);
             }
-            for (int i = 0; i < request.getFrequenciesList().size(); i++) {
-                frequencies[i] = (byte) request.getFrequenciesList().get(i).intValue();
+
+            for (int i = 0; i < request.getControlsCount(); i++) {
+                controls[i] = (byte) request.getControls(i);
             }
-            for (int i = 0; i < request.getControlsList().size(); i++) {
-                controls[i] = (byte) request.getControlsList().get(i).intValue();
+
+            // 设置其他参数 - detection_range现在是double类型
+            double detectionRange = request.getDetectionRange();
+
+            // 转换高度限制参数 - 使用单一值而非数组
+            short heightLimitsLowNear = (short) request.getHeightLimitsLowNear();
+            short heightLimitsLowFar = (short) request.getHeightLimitsLowFar();
+            short heightLimitsHigh = (short) request.getHeightLimitsHigh();
+
+            // 转换速度限制参数 - 使用单一值而非数组
+            short speedLimitsHigh = (short) request.getSpeedLimitsHigh();
+            short speedLimitsLow = (short) request.getSpeedLimitsLow();
+
+            // 转换距离限制参数 - 使用单一值而非数组
+            short distanceLimitsHigh = (short) request.getDistanceLimitsHigh();
+            short distanceLimitsLow = (short) request.getDistanceLimitsLow();
+
+            // 转换数组类型的参数
+            short[] azimuthOffsets = new short[request.getAzimuthOffsetsCount()];
+            short[] pitchOffsets = new  short[request.getPitchOffsetsCount()];
+            short[] distanceOffsets = new  short[request.getDistanceOffsetsCount()];
+            double[] longitudes = new double[request.getLongitudesCount()];
+            double[] latitudes = new double[request.getLatitudesCount()];
+            double[] altitudes = new double[request.getAltitudesCount()];
+            short[] installPitchAngles = new  short[request.getInstallPitchAnglesCount()];
+            short[] installRollAngles = new  short[request.getInstallRollAnglesCount()];
+            short[] installAngles = new  short[request.getInstallAnglesCount()];
+
+            // 填充偏移数组
+            for (int i = 0; i < request.getAzimuthOffsetsCount(); i++) {
+                azimuthOffsets[i] = (short) request.getAzimuthOffsets(i);
             }
-            
-            // 5. 雷达侦测里程
-            double detectionRange = request.getDetectionRange() != 0 ? request.getDetectionRange() : 7.5; // 默认7.5km
-            
-            // 6-8. 高度限制
-            int[] heightLimitsLowNear = new int[radarCount];
-            int[] heightLimitsLowFar = new int[radarCount];
-            int[] heightLimitsHigh = new int[radarCount];
-            
-            // 如果请求中包含高度限制参数，则使用请求中的值，否则使用默认值
-            if (request.getHeightLimitsLowNearList().size() == radarCount) {
-                for (int i = 0; i < radarCount; i++) {
-                    heightLimitsLowNear[i] = request.getHeightLimitsLowNearList().get(i);
-                }
-            } else {
-                // 默认值50m
-                for (int i = 0; i < radarCount; i++) {
-                    heightLimitsLowNear[i] = 50;
-                }
+
+            for (int i = 0; i < request.getPitchOffsetsCount(); i++) {
+                pitchOffsets[i] = (short) request.getPitchOffsets(i);
             }
-            
-            if (request.getHeightLimitsLowFarList().size() == radarCount) {
-                for (int i = 0; i < radarCount; i++) {
-                    heightLimitsLowFar[i] = request.getHeightLimitsLowFarList().get(i);
-                }
-            } else {
-                // 默认值50m
-                for (int i = 0; i < radarCount; i++) {
-                    heightLimitsLowFar[i] = 50;
-                }
+
+            for (int i = 0; i < request.getDistanceOffsetsCount(); i++) {
+                distanceOffsets[i] = (short) request.getDistanceOffsets(i);
             }
-            
-            if (request.getHeightLimitsHighList().size() == radarCount) {
-                for (int i = 0; i < radarCount; i++) {
-                    heightLimitsHigh[i] = request.getHeightLimitsHighList().get(i);
-                }
-            } else {
-                // 默认值500m
-                for (int i = 0; i < radarCount; i++) {
-                    heightLimitsHigh[i] = 500;
-                }
+
+            // 填充位置数组
+            for (int i = 0; i < request.getLongitudesCount(); i++) {
+                longitudes[i] = request.getLongitudes(i);
             }
-            
-            // 9-10. 速度限制
-            double[] speedLimitsHigh = new double[radarCount];
-            double[] speedLimitsLow = new double[radarCount];
-            
-            if (request.getSpeedLimitsHighList().size() == radarCount) {
-                for (int i = 0; i < radarCount; i++) {
-                    speedLimitsHigh[i] = request.getSpeedLimitsHighList().get(i);
-                }
-            } else {
-                // 默认值30.0 m/s
-                for (int i = 0; i < radarCount; i++) {
-                    speedLimitsHigh[i] = 30.0;
-                }
+
+            for (int i = 0; i < request.getLatitudesCount(); i++) {
+                latitudes[i] = request.getLatitudes(i);
             }
-            
-            if (request.getSpeedLimitsLowList().size() == radarCount) {
-                for (int i = 0; i < radarCount; i++) {
-                    speedLimitsLow[i] = request.getSpeedLimitsLowList().get(i);
-                }
-            } else {
-                // 默认值0.0 m/s
-                for (int i = 0; i < radarCount; i++) {
-                    speedLimitsLow[i] = 0.0;
-                }
+
+            for (int i = 0; i < request.getAltitudesCount(); i++) {
+                altitudes[i] = request.getAltitudes(i);
             }
-            
-            // 11-12. 距离限制
-            int[] distanceLimitsHigh = new int[radarCount];
-            int[] distanceLimitsLow = new int[radarCount];
-            
-            if (request.getDistanceLimitsHighList().size() == radarCount) {
-                for (int i = 0; i < radarCount; i++) {
-                    distanceLimitsHigh[i] = request.getDistanceLimitsHighList().get(i);
-                }
-            } else {
-                // 默认值8000m
-                for (int i = 0; i < radarCount; i++) {
-                    distanceLimitsHigh[i] = 8000;
-                }
+
+            // 填充安装角度数组
+            for (int i = 0; i < request.getInstallPitchAnglesCount(); i++) {
+                installPitchAngles[i] = (short) request.getInstallPitchAngles(i);
             }
-            
-            if (request.getDistanceLimitsLowList().size() == radarCount) {
-                for (int i = 0; i < radarCount; i++) {
-                    distanceLimitsLow[i] = request.getDistanceLimitsLowList().get(i);
-                }
-            } else {
-                // 默认值200m
-                for (int i = 0; i < radarCount; i++) {
-                    distanceLimitsLow[i] = 200;
-                }
+
+            for (int i = 0; i < request.getInstallRollAnglesCount(); i++) {
+                installRollAngles[i] = (short) request.getInstallRollAngles(i);
             }
-            
-            // 13-15. 补偿参数
-            double[] azimuthOffsets = new double[radarCount];
-            double[] pitchOffsets = new double[radarCount];
-            double[] distanceOffsets = new double[radarCount];
-            
-            if (request.getAzimuthOffsetsList().size() == radarCount) {
-                for (int i = 0; i < radarCount; i++) {
-                    azimuthOffsets[i] = request.getAzimuthOffsetsList().get(i);
-                }
-            } else {
-                // 默认值0.0
-                for (int i = 0; i < radarCount; i++) {
-                    azimuthOffsets[i] = 0.0;
-                }
+            for (int i = 0; i < request.getInstallAnglesCount(); i++) {
+                installAngles[i] = (short) request.getInstallAngles(i);
             }
-            
-            if (request.getPitchOffsetsList().size() == radarCount) {
-                for (int i = 0; i < radarCount; i++) {
-                    pitchOffsets[i] = request.getPitchOffsetsList().get(i);
-                }
-            } else {
-                // 默认值0.0
-                for (int i = 0; i < radarCount; i++) {
-                    pitchOffsets[i] = 0.0;
-                }
-            }
-            
-            if (request.getDistanceOffsetsList().size() == radarCount) {
-                for (int i = 0; i < radarCount; i++) {
-                    distanceOffsets[i] = request.getDistanceOffsetsList().get(i);
-                }
-            } else {
-                // 默认值0.0
-                for (int i = 0; i < radarCount; i++) {
-                    distanceOffsets[i] = 0.0;
-                }
-            }
-            
-            // 19-20. 安装角度
-            double[] installPitchAngles = new double[radarCount];
-            double[] installRollAngles = new double[radarCount];
-            
-            if (request.getInstallPitchAnglesList().size() == radarCount) {
-                for (int i = 0; i < radarCount; i++) {
-                    installPitchAngles[i] = request.getInstallPitchAnglesList().get(i);
-                }
-            } else {
-                // 默认值0.0
-                for (int i = 0; i < radarCount; i++) {
-                    installPitchAngles[i] = 0.0;
-                }
-            }
-            
-            if (request.getInstallRollAnglesList().size() == radarCount) {
-                for (int i = 0; i < radarCount; i++) {
-                    installRollAngles[i] = request.getInstallRollAnglesList().get(i);
-                }
-            } else {
-                // 默认值0.0
-                for (int i = 0; i < radarCount; i++) {
-                    installRollAngles[i] = 0.0;
-                }
-            }
-            
-            // 21. 校北角
-            double northCalibrationAngle = request.getNorthCalibrationAngle() != 0.0 ? 
-                                          request.getNorthCalibrationAngle() : 0.0;
+            // 获取校北角
+            double northCalibrationAngle = request.getNorthCalibrationAngle();
 
             // 调用设备的setSearchMode方法
             ResponseDTO response = device.setSearchMode(
@@ -298,6 +192,7 @@ public class RadarServiceImpl extends RadarServiceGrpc.RadarServiceImplBase {
                 altitudes,
                 installPitchAngles,
                 installRollAngles,
+                    installAngles,
                 northCalibrationAngle
             );
 
@@ -360,8 +255,13 @@ public class RadarServiceImpl extends RadarServiceGrpc.RadarServiceImplBase {
             }
 
             ResponseDTO response = device.exitTrackMode(
-                (byte) request.getRadarId(),
-                (short) request.getTargetId()
+                    (byte) request.getRadarId(),
+                    (short) request.getTargetId(),
+                    request.getDistance(),
+                    request.getAzimuth(),
+                    request.getPitch(),
+                    request.getHeight(),
+                    request.getVelocity()
             );
 
             responseObserver.onNext(Response.newBuilder()
@@ -378,6 +278,9 @@ public class RadarServiceImpl extends RadarServiceGrpc.RadarServiceImplBase {
     @Override
     public void getTargets(DeviceId request, StreamObserver<Response> responseObserver) {
         try {
+            String timestamp2 = java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS"));
+            log.info("Received gRPC getTargets request at timestamp: {} for device {}", timestamp2, request.getDeviceId());
+
             String deviceId = request.getDeviceId();
             if (deviceId == null || deviceId.isEmpty()) {
                 responseObserver.onNext(Response.newBuilder()
@@ -409,4 +312,4 @@ public class RadarServiceImpl extends RadarServiceGrpc.RadarServiceImplBase {
             responseObserver.onError(e);
         }
     }
-} 
+}

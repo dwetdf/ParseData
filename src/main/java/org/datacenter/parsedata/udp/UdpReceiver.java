@@ -122,7 +122,8 @@ public class UdpReceiver {
             Thread receiverThread = new Thread(() -> {
                 log.info("Starting UDP receiver on port {}", port);
                 try {
-                    byte[] buffer = new byte[1024];
+                    byte[] buffer = new byte[8192];
+                    socket.setReceiveBufferSize(65536);
                     while (!Thread.currentThread().isInterrupted()) {
                         DatagramPacket packet = new DatagramPacket(buffer, buffer.length);
                         socket.receive(packet);
@@ -133,10 +134,10 @@ public class UdpReceiver {
                         
                         byte[] data = Arrays.copyOfRange(packet.getData(), 0, packet.getLength());
                         // 打印16进制报文数据
-                        StringBuilder hexDump = new StringBuilder();
-                        for (byte b : data) {
-                            hexDump.append(String.format("%02X ", b));
-                        }
+                        // StringBuilder hexDump = new StringBuilder();
+                        // for (byte b : data) {
+                        //     hexDump.append(String.format("%02X ", b));
+                        // }
 //                        log.info("Received packet hex dump: {}", hexDump.toString());
                         
                         handleReceivedData(data, senderIp, port);
